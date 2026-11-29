@@ -1,0 +1,75 @@
+/* =========================================================
+   Vendor reports: horizontal bars, money table, split bar
+   ========================================================= */
+
+/* Many bars (31-day charts): tighter, no numbers above the bars */
+.be-bars.dense { gap: 2px; }
+.be-bars.dense .be-bar-value { display: none; }
+.be-bars.dense .be-bar-label { font-size: 0.62rem; font-weight: 500; }
+
+/* Horizontal bar rows */
+.be-hbar {
+    display: grid;
+    grid-template-columns: minmax(90px, 160px) 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+}
+.be-hbar-label { font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+.be-hbar-value { font-size: 0.88rem; font-weight: 600; white-space: nowrap; text-align: right; }
+
+.be-hbar-track {
+    height: 10px;
+    background: #F3ECE0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+.be-hbar-fill {
+    height: 100%;
+    background: var(--be-accent);
+    border-radius: 999px;
+}
+.be-hbar.tone-success .be-hbar-fill { background: var(--be-success); }
+.be-hbar.tone-danger .be-hbar-fill { background: var(--be-danger); }
+
+@media (max-width: 575.98px) {
+    .be-hbar { grid-template-columns: 1fr auto; row-gap: 0.25rem; }
+    .be-hbar-track { grid-column: 1 / -1; order: 3; }
+}
+
+/* "Money to settle" table */
+.be-money td { padding: 0.8rem 1.5rem; vertical-align: middle; border-color: var(--be-border); }
+.be-money small { color: var(--be-muted); }
+.be-money tr.total td {
+    font-weight: 700;
+    font-size: 1.05rem;
+    border-top: 2px solid var(--be-charcoal);
+    background: #FFF7EC;
+}
+
+@media (max-width: 575.98px) {
+    .be-money td { padding: 0.7rem 1rem; }
+}
+
+/* New versus returning customers */
+.be-split {
+    display: flex;
+    height: 18px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #F3ECE0;
+}
+.be-split > span { display: block; height: 100%; }
+.be-split .a { background: var(--be-accent); }
+.be-split .b { background: var(--be-success); }
+
+.be-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.9rem; }
+.be-legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 0.4rem;
+    border-radius: 50%;
+}
+.be-legend i.a { background: var(--be-accent); }
+.be-legend i.b { background: var(--be-success); }

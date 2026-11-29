@@ -27,12 +27,17 @@ class SubmitPaymentRequest extends FormRequest
 
     public function rules(): array
     {
+        $order = $this->route('order');
+
         return [
             'transaction_reference' => [
                 'required',
                 'string',
                 'regex:/^[A-Z0-9]{8,30}$/',
-                Rule::unique('payments', 'transaction_reference'),
+                // The order's own earlier reference may be used again (for example when only the
+                // screenshot was wrong), but a reference from any OTHER order may not.
+                Rule::unique('payments', 'transaction_reference')
+                    ->ignore($order instanceof Order ? $order->payment?->id : null),
             ],
             'payment_proof' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ];

@@ -21,15 +21,23 @@
     $user = auth()->user();
     $store = $user->vendorProfile;
 
+    $newOrders = $user->vendorOrders()->where('order_status', \App\Enums\OrderStatus::Pending->value)->count();
+    $unread = $user->notifications()->whereNull('read_at')->count();
+
+    // [route, icon, label, active pattern, badge number]
     $mainLinks = [
-        ['vendor.dashboard', 'bi-speedometer2', 'Dashboard', 'vendor.dashboard'],
-        ['vendor.store.edit', 'bi-shop', 'My Store', 'vendor.store.*'],
+        ['vendor.dashboard', 'bi-speedometer2', 'Dashboard', 'vendor.dashboard', 0],
+        ['vendor.orders.index', 'bi-receipt', 'Orders', 'vendor.orders.*', $newOrders],
+        ['vendor.store.edit', 'bi-shop', 'My Store', 'vendor.store.*', 0],
+        ['vendor.menu.index', 'bi-egg-fried', 'Menu', 'vendor.menu.*', 0],
+        ['vendor.categories.index', 'bi-tags', 'Categories', 'vendor.categories.*', 0],
     ];
 
     $accountLinks = [
-        ['vendor.account.profile', 'bi-person', 'Profile', 'vendor.account.profile*'],
-        ['vendor.account.password', 'bi-shield-lock', 'Change password', 'vendor.account.password*'],
-        ['vendor.account.settings', 'bi-gear', 'Settings', 'vendor.account.settings*'],
+        ['vendor.notifications.index', 'bi-bell', 'Notifications', 'vendor.notifications.*', $unread],
+        ['vendor.account.profile', 'bi-person', 'Profile', 'vendor.account.profile*', 0],
+        ['vendor.account.password', 'bi-shield-lock', 'Change password', 'vendor.account.password*', 0],
+        ['vendor.account.settings', 'bi-gear', 'Settings', 'vendor.account.settings*', 0],
     ];
 @endphp
 
@@ -59,21 +67,27 @@
                     </div>
 
                     <nav class="be-side-nav" aria-label="Vendor navigation">
-                        @foreach ($mainLinks as [$routeName, $icon, $label, $pattern])
+                        @foreach ($mainLinks as [$routeName, $icon, $label, $pattern, $badge])
                             <a href="{{ route($routeName) }}"
                                class="be-side-link {{ request()->routeIs($pattern) ? 'active' : '' }}"
                                @if (request()->routeIs($pattern)) aria-current="page" @endif>
                                 <i class="bi {{ $icon }}"></i> {{ $label }}
+                                @if ($badge > 0)
+                                    <span class="be-side-badge">{{ $badge > 99 ? '99+' : $badge }}</span>
+                                @endif
                             </a>
                         @endforeach
 
                         <div class="be-side-heading">Account</div>
 
-                        @foreach ($accountLinks as [$routeName, $icon, $label, $pattern])
+                        @foreach ($accountLinks as [$routeName, $icon, $label, $pattern, $badge])
                             <a href="{{ route($routeName) }}"
                                class="be-side-link {{ request()->routeIs($pattern) ? 'active' : '' }}"
                                @if (request()->routeIs($pattern)) aria-current="page" @endif>
                                 <i class="bi {{ $icon }}"></i> {{ $label }}
+                                @if ($badge > 0)
+                                    <span class="be-side-badge">{{ $badge > 99 ? '99+' : $badge }}</span>
+                                @endif
                             </a>
                         @endforeach
 
@@ -99,6 +113,16 @@
             </button>
 
             <div class="fw-semibold text-truncate me-auto">{{ $store->business_name }}</div>
+
+            <a href="{{ route('vendor.notifications.index') }}" class="position-relative text-dark fs-5"
+               aria-label="Notifications ({{ $unread }} unread)">
+                <i class="bi bi-bell"></i>
+                @if ($unread > 0)
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill be-cart-badge">
+                        {{ $unread > 9 ? '9+' : $unread }}
+                    </span>
+                @endif
+            </a>
 
             <div class="dropdown">
                 <button class="btn btn-link text-decoration-none text-dark d-flex align-items-center gap-2 p-0"

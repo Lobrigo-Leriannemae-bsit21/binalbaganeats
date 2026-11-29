@@ -63,7 +63,7 @@ class CustomerNotifier
         );
     }
 
-    /** Called by the vendor's payment review in Phase 2. */
+    /** Called by the vendor's payment review. */
     public function paymentReviewed(Order $order, bool $verified): void
     {
         $this->send(
@@ -75,6 +75,30 @@ class CustomerNotifier
             route('orders.show', $order, false),
             $verified ? 'bi-patch-check' : 'bi-exclamation-triangle',
             'payment'
+        );
+    }
+
+    public function riderAssigned(Order $order, User $rider): void
+    {
+        $this->send(
+            $order->customer,
+            'Rider assigned',
+            "{$rider->name} will pick up {$order->order_number} and bring it to you.",
+            route('orders.track', $order, false),
+            'bi-bicycle',
+            'order'
+        );
+    }
+
+    public function riderReleased(Order $order): void
+    {
+        $this->send(
+            $order->customer,
+            'Finding another rider',
+            "Your rider could not take {$order->order_number}. We are finding another rider for you.",
+            route('orders.track', $order, false),
+            'bi-arrow-repeat',
+            'order'
         );
     }
 

@@ -28,6 +28,16 @@
             <div class="be-card p-4">
                 <x-order-stepper :status="$order->order_status" />
 
+                @if ($order->order_status === \App\Enums\OrderStatus::ReadyForPickup && $rider)
+                    <p class="small mt-3 mb-0">
+                        <i class="bi bi-bicycle"></i>
+                        {{ $rider->name }}
+                        {{ $order->delivery->delivery_status === \App\Enums\DeliveryStatus::PickedUp
+                            ? 'has picked up your order and will head to you shortly.'
+                            : 'is on the way to pick up your order.' }}
+                    </p>
+                @endif
+
                 @unless ($order->order_status->isFinal())
                     <p class="small text-muted mt-4 mb-0">
                         <i class="bi bi-arrow-repeat"></i> This page refreshes automatically.

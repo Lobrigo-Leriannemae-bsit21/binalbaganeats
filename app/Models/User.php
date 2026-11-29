@@ -96,6 +96,18 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /** Personal and vehicle details (riders only). */
+    public function riderProfile(): HasOne
+    {
+        return $this->hasOne(RiderProfile::class);
+    }
+
+    /** Verification documents (riders only). */
+    public function riderDocuments(): HasMany
+    {
+        return $this->hasMany(RiderDocument::class);
+    }
+
     // ---- Scopes ----
 
     public function scopeOfRole(Builder $query, UserRole $role): Builder

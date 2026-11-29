@@ -3,12 +3,11 @@
 namespace App\Services;
 
 use App\Models\User;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Password and session security shared by every portal. */
+/** Password handling shared by the portals. */
 class AccountSecurityService
 {
     /** Saves a new password and signs the account out of every other device. */
@@ -22,28 +21,9 @@ class AccountSecurityService
 
         $request->session()->regenerate();
 
-        $this->otherSessions($user, $request)->delete();
-    }
-
-    /** @return int How many other devices were signed out. */
-    public function signOutOtherDevices(User $user, Request $request): int
-    {
-        $removed = $this->otherSessions($user, $request)->delete();
-
-        $user->forceFill(['remember_token' => Str::random(60)])->save();
-
-        return $removed;
-    }
-
-    public function otherDeviceCount(User $user, Request $request): int
-    {
-        return $this->otherSessions($user, $request)->count();
-    }
-
-    private function otherSessions(User $user, Request $request): Builder
-    {
-        return DB::table('sessions')
+        DB::table('sessions')
             ->where('user_id', $user->id)
-            ->where('id', '!=', $request->session()->getId());
+            ->where('id', '!=', $request->session()->getId())
+            ->delete();
     }
 }

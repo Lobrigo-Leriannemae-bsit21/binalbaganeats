@@ -32,7 +32,7 @@ final class OrderTracker
             OrderStatus::Pending => 'Waiting for the vendor to accept your order.',
             OrderStatus::Accepted => 'The vendor accepted your order.',
             OrderStatus::Preparing => 'Your food is being prepared.',
-            OrderStatus::ReadyForPickup => 'Your order is ready and waiting for a rider.',
+            OrderStatus::ReadyForPickup => 'Your order is packed and ready. A rider will bring it to you.',
             OrderStatus::OnTheWay => 'Your order is on the way!',
             OrderStatus::Delivered => 'Your order was delivered. Enjoy your meal!',
             OrderStatus::Declined => 'The vendor could not accept this order.',

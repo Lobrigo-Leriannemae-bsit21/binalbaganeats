@@ -3,16 +3,14 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Customer\ConfirmPasswordRequest;
 use App\Http\Requests\Customer\PasswordUpdateRequest;
 use App\Http\Requests\Customer\ProfileUpdateRequest;
 use App\Services\AccountSecurityService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
-/** The vendor's own account (owner name, phone, password, devices). Store details live in StoreController. */
+/** The vendor's own account (owner name, phone, password). Store details live in StoreController. */
 class AccountController extends Controller
 {
     public function __construct(private readonly AccountSecurityService $security)
@@ -50,19 +48,6 @@ class AccountController extends Controller
         return view('vendor.account.settings', [
             'user' => $request->user(),
             'store' => $request->user()->vendorProfile,
-            'otherDevices' => $this->security->otherDeviceCount($request->user(), $request),
         ]);
-    }
-
-    public function signOutOthers(ConfirmPasswordRequest $request): RedirectResponse
-    {
-        $removed = $this->security->signOutOtherDevices($request->user(), $request);
-
-        return redirect()->route('vendor.account.settings')->with(
-            'success',
-            $removed > 0
-                ? 'You were signed out of '.$removed.' other '.Str::plural('device', $removed).'.'
-                : 'You are not signed in on any other device.'
-        );
     }
 }

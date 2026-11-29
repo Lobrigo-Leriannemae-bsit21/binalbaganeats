@@ -20,13 +20,14 @@ use Throwable;
 /**
  * Turns the session cart into an order. Everything that matters (prices, availability,
  * delivery fee, Suki Points discount, totals) is re-read from the database inside one
- * transaction.
+ * transaction. The vendor is notified once the order is safely saved.
  */
 class CheckoutService
 {
     public function __construct(
         private readonly CartService $cart,
         private readonly SukiPointService $suki,
+        private readonly VendorNotifier $vendorNotifier,
     ) {
     }
 
@@ -71,6 +72,8 @@ class CheckoutService
         }
 
         $this->cart->clear();
+
+        $this->vendorNotifier->newOrder($order);
 
         return $order;
     }

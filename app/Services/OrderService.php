@@ -16,9 +16,16 @@ use Throwable;
 
 class OrderService
 {
+    public function __construct(
+        private readonly OrderStatusService $statuses,
+        private readonly VendorNotifier $vendorNotifier,
+    ) {
+    }
+
     /**
      * A customer may cancel only while the vendor has not yet responded (status Pending).
      * The row is locked so a simultaneous vendor "accept" cannot be overwritten.
+     * Held Suki Points are returned, and the vendor is notified, by OrderStatusService.
      *
      * @throws OrderException
      */
@@ -35,18 +42,13 @@ class OrderService
                 throw new OrderException('This order can no longer be cancelled because the vendor has already responded.');
             }
 
-            $locked->update(['order_status' => OrderStatus::Cancelled]);
-
-            $locked->statusHistories()->create([
-                'status' => OrderStatus::Cancelled->value,
-                'updated_by' => $customer->id,
-            ]);
+            $this->statuses->transition($locked, OrderStatus::Cancelled, $customer);
         });
     }
 
     /**
      * Stores (or replaces) the GCash reference and screenshot and marks the payment Submitted.
-     * Allowed only while the payment is Pending or Rejected.
+     * Allowed only while the payment is Pending or Rejected. The vendor is notified.
      *
      * @throws OrderException
      */
@@ -91,5 +93,7 @@ class OrderService
         if ($oldPath) {
             Storage::disk('local')->delete($oldPath);
         }
+
+        $this->vendorNotifier->paymentSubmitted($order);
     }
 }

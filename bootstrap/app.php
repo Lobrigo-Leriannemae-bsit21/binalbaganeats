@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAccountIsApproved;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureVendorHasStore;
+use App\Http\Middleware\PreventBackHistory;
 use App\Support\RoleHome;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,8 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
-            // Each role keeps its routes in its own file (rider.php and admin.php arrive in later phases).
+            // Each role keeps its routes in its own file.
             Route::middleware('web')->group(base_path('routes/vendor.php'));
+            Route::middleware('web')->group(base_path('routes/rider.php'));
+            Route::middleware('web')->group(base_path('routes/admin.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -25,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
             'approved' => EnsureAccountIsApproved::class,
             'vendor.has-store' => EnsureVendorHasStore::class,
+            'nostore' => PreventBackHistory::class,
         ]);
 
         // Signed-out visitors go to the login page of the portal they were trying to open.

@@ -37,6 +37,17 @@
     <div class="alert alert-warning">Your store is <strong>closed</strong>. Customers can browse your menu but can’t place orders.</div>
 @endunless
 
+@if ($summary['pending_orders'] > 0)
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+            <i class="bi bi-bell me-1"></i>
+            You have <strong>{{ $summary['pending_orders'] }}</strong> new
+            {{ \Illuminate\Support\Str::plural('order', $summary['pending_orders']) }} waiting for your response.
+        </span>
+        <a href="{{ route('vendor.orders.index', ['tab' => 'new']) }}" class="btn btn-sm btn-primary">View new orders</a>
+    </div>
+@endif
+
 {{-- Stat cards --}}
 <div class="row g-3 mb-4">
     @foreach ($stats as [$label, $value, $icon, $hint])
@@ -105,7 +116,12 @@
 
 {{-- Recent orders --}}
 <div class="be-card">
-    <div class="p-3 border-bottom"><h2 class="h5 mb-0">Recent orders</h2></div>
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h5 mb-0">Recent orders</h2>
+        @if ($recentOrders->isNotEmpty())
+            <a href="{{ route('vendor.orders.index', ['tab' => 'all']) }}" class="small fw-semibold">View all orders</a>
+        @endif
+    </div>
 
     @if ($recentOrders->isEmpty())
         <div class="p-4">
@@ -127,7 +143,9 @@
                 <tbody>
                     @foreach ($recentOrders as $order)
                         <tr>
-                            <td class="fw-semibold">{{ $order->order_number }}</td>
+                            <td class="fw-semibold">
+                                <a href="{{ route('vendor.orders.show', $order->id) }}" class="text-dark">{{ $order->order_number }}</a>
+                            </td>
                             <td>{{ \Illuminate\Support\Str::before($order->customer?->name ?? 'Customer', ' ') }}</td>
                             <td>{{ (int) $order->items_sum_quantity }}</td>
                             <td class="text-end">₱{{ number_format($order->subtotal, 2) }}</td>

@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Every Buy-for-Me action goes through here, so the customer pages, the development
- * command and (later) the rider and admin apps all follow the same rules.
+ * Every Buy-for-Me action goes through here, so the customer pages, the rider pages, the development
+ * command and (later) the admin app all follow the same rules.
  *
  * Flow:
  *  Open Request -> Accepted -> Awaiting Advance Payment -> Purchasing -> On the Way -> Delivered
@@ -26,8 +26,11 @@ use Throwable;
  */
 class BuyForMeService
 {
-    public function __construct(private readonly CustomerNotifier $notifier)
-    {
+    public function __construct(
+        private readonly CustomerNotifier $notifier,
+        private readonly RiderNotifier $riderNotifier,
+        private readonly RiderWorkload $workload,
+    ) {
     }
 
     // ---------------------------------------------------------------- customer
@@ -75,6 +78,9 @@ class BuyForMeService
                 'updated_by' => $customer->id,
             ]);
 
+            // Riders in the customer's barangay are alerted once the request is safely saved.
+            DB::afterCommit(fn () => $this->riderNotifier->requestAvailable($request));
+
             return $request;
         });
     }
@@ -112,7 +118,7 @@ class BuyForMeService
 
     /**
      * Stores the customer's advance GCash reference and screenshot (private disk).
-     * Allowed only while the rider is waiting for the advance.
+     * Allowed only while the rider is waiting for the advance. The rider is notified.
      *
      * @throws BuyForMeException
      */
@@ -151,14 +157,22 @@ class BuyForMeService
         if ($oldPath) {
             Storage::disk('local')->delete($oldPath);
         }
+
+        $this->riderNotifier->advanceSubmitted($request->fresh(['rider']));
     }
 
-    // ------------------------------------------- rider actions (Phase 3 UI; dev command for now)
+    // ------------------------------------------------------------------- rider
 
-    /** First rider to accept gets it. The rider must serve the request's barangay. */
+    /**
+     * First rider to accept gets it. The rider must serve the request's barangay, have a GCash
+     * number (customers send the advance there) and have room for another job.
+     */
     public function acceptByRider(BuyForMeRequest $request, User $rider): BuyForMeRequest
     {
         return DB::transaction(function () use ($request, $rider) {
+            // The rider row is locked first (as for food deliveries), so the job limit cannot be exceeded.
+            User::query()->whereKey($rider->id)->lockForUpdate()->first();
+
             $locked = $this->lock($request);
 
             if (! $rider->isRider() || ! $rider->isApproved()) {
@@ -169,13 +183,23 @@ class BuyForMeService
                 throw new BuyForMeException('This request was already taken or is no longer open.');
             }
 
-            $serves = $rider->serviceZones()->whereKey($locked->delivery_zone_id)->exists();
-
-            if (! $serves) {
+            if (! $rider->serviceZones()->whereKey($locked->delivery_zone_id)->exists()) {
                 throw new BuyForMeException('This request is outside the barangays you serve.');
             }
 
+            if (blank($rider->gcash_number)) {
+                throw new BuyForMeException('Add your GCash number in your profile first, so the customer knows where to send the advance payment.');
+            }
+
+            if (! $this->workload->hasRoom($rider)) {
+                throw new BuyForMeException(
+                    'You already have '.$this->workload->limit().' active jobs. Finish one before you accept another.'
+                );
+            }
+
             $this->moveTo($locked, BuyForMeStatus::Accepted, $rider, ['rider_id' => $rider->id]);
+
+            DB::afterCommit(fn () => $this->riderNotifier->retireAlerts('bfm:'.$locked->id));
 
             return $locked;
         });
@@ -276,9 +300,9 @@ class BuyForMeService
 
     /**
      * Rider records what they actually spent. It may be at most "overrun_percent" above the
-     * estimate. $receiptPath is the stored receipt photo (the rider app will require it).
+     * estimate. The receipt photo is stored on the private disk (the rider app requires it).
      */
-    public function recordPurchase(BuyForMeRequest $request, User $rider, string|float|int $actualPesos, ?string $receiptPath): BuyForMeRequest
+    public function recordPurchase(BuyForMeRequest $request, User $rider, string|float|int $actualPesos, ?UploadedFile $receipt = null): BuyForMeRequest
     {
         $actualCents = (int) round(((float) $actualPesos) * 100);
 
@@ -286,33 +310,43 @@ class BuyForMeService
             throw new BuyForMeException('Enter the actual amount spent.');
         }
 
-        return DB::transaction(function () use ($request, $rider, $actualCents, $receiptPath) {
-            $locked = $this->lock($request);
-            $this->assertRider($locked, $rider);
+        $receiptPath = $receipt?->store('buyforme-receipts', 'local');
 
-            if ($locked->request_status !== BuyForMeStatus::Purchasing) {
-                throw new BuyForMeException('Purchases can only be recorded after the advance is confirmed.');
+        try {
+            return DB::transaction(function () use ($request, $rider, $actualCents, $receiptPath) {
+                $locked = $this->lock($request);
+                $this->assertRider($locked, $rider);
+
+                if ($locked->request_status !== BuyForMeStatus::Purchasing) {
+                    throw new BuyForMeException('Purchases can only be recorded after the advance is confirmed.');
+                }
+
+                $estimateCents = (int) round(((float) $locked->estimated_expense) * 100);
+                $percent = max(0, (int) config('buyforme.overrun_percent', 10));
+                $capCents = intdiv($estimateCents * (100 + $percent), 100);
+
+                if ($actualCents > $capCents) {
+                    throw new BuyForMeException(
+                        'The actual expense can be at most ₱'.number_format($capCents / 100, 2)
+                        ." ({$percent}% above the ₱".number_format($estimateCents / 100, 2).' estimate). '
+                        .'Contact the customer, then ask an admin to adjust the amount.'
+                    );
+                }
+
+                $this->moveTo($locked, BuyForMeStatus::OnTheWay, $rider, [
+                    'actual_expense' => $this->money($actualCents),
+                    'receipt_image' => $receiptPath,
+                ]);
+
+                return $locked;
+            });
+        } catch (Throwable $e) {
+            if ($receiptPath) {
+                Storage::disk('local')->delete($receiptPath);
             }
 
-            $estimateCents = (int) round(((float) $locked->estimated_expense) * 100);
-            $percent = max(0, (int) config('buyforme.overrun_percent', 10));
-            $capCents = intdiv($estimateCents * (100 + $percent), 100);
-
-            if ($actualCents > $capCents) {
-                throw new BuyForMeException(
-                    'The actual expense can be at most ₱'.number_format($capCents / 100, 2)
-                    ." ({$percent}% above the ₱".number_format($estimateCents / 100, 2).' estimate). '
-                    .'Contact the customer, then ask an admin to adjust the amount.'
-                );
-            }
-
-            $this->moveTo($locked, BuyForMeStatus::OnTheWay, $rider, [
-                'actual_expense' => $this->money($actualCents),
-                'receipt_image' => $receiptPath,
-            ]);
-
-            return $locked;
-        });
+            throw $e;
+        }
     }
 
     /** Rider delivered the items and settled the balance (or returned the change). */
@@ -344,7 +378,7 @@ class BuyForMeService
         }
     }
 
-    /** Validates the status order, saves the change, writes the history and notifies the customer. */
+    /** Validates the status order, saves the change, writes the history and notifies the people involved. */
     private function moveTo(BuyForMeRequest $locked, BuyForMeStatus $next, ?User $actor, array $extra = []): void
     {
         if (! $locked->request_status->canTransitionTo($next)) {
@@ -361,7 +395,13 @@ class BuyForMeService
         ]);
 
         // Notify only after the change is safely saved.
-        DB::afterCommit(fn () => $this->notifier->buyForMeStatusChanged($locked, $next, $actor));
+        DB::afterCommit(function () use ($locked, $next, $actor) {
+            $this->notifier->buyForMeStatusChanged($locked, $next, $actor);
+
+            if ($next === BuyForMeStatus::Cancelled && $locked->rider_id && ($rider = User::query()->find($locked->rider_id))) {
+                $this->riderNotifier->requestCancelled($locked, $rider);
+            }
+        });
     }
 
     private function money(int $cents): string

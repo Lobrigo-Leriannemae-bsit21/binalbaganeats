@@ -8,6 +8,9 @@ import '../css/orders.css';
 import '../css/suki.css';
 import '../css/account.css';
 import '../css/portal.css';
+import '../css/menu.css';
+import '../css/vendor-orders.css';
+import '../css/rider.css';
 
 import * as bootstrap from 'bootstrap';
 

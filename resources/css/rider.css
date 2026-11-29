@@ -1,0 +1,56 @@
+/* =========================================================
+   Rider portal: barangay picker, progress bar, job cards, photo avatar
+   ========================================================= */
+
+.progress {
+    --bs-progress-bar-bg: var(--be-accent);
+    --bs-progress-height: 0.7rem;
+    --bs-progress-bg: #F3ECE0;
+    border-radius: 999px;
+}
+
+.be-zone-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.5rem;
+}
+
+.be-zone-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--be-border);
+    border-radius: var(--be-radius-sm);
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.92rem;
+}
+.be-zone-option:hover { border-color: var(--be-accent); }
+.be-zone-option:has(input:checked) {
+    border-color: var(--be-accent);
+    background: rgba(var(--be-accent-rgb), 0.07);
+}
+.be-zone-option .form-check-input { margin: 0; flex: 0 0 auto; }
+
+/* Delivery and request cards */
+.be-job-card { padding: 1.1rem 1.25rem; }
+.be-job-card.is-ready { border-left: 4px solid var(--be-accent); }
+
+.be-job-route {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    font-size: 0.92rem;
+}
+.be-job-route dt { font-weight: 500; color: var(--be-muted); }
+.be-job-route dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* The rider's profile photo in the round avatar */
+.be-avatar-img {
+    display: inline-block;
+    object-fit: cover;
+    background: #fff;
+    border: 1px solid var(--be-border);
+}

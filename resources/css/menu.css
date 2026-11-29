@@ -1,0 +1,70 @@
+/* =========================================================
+   Menu management, plus checkbox/switch colours for every role
+   ========================================================= */
+
+/* Bootstrap hard-codes blue for checked boxes and switches. Follow the role accent instead. */
+.form-check-input:checked {
+    background-color: var(--be-accent);
+    border-color: var(--be-accent);
+}
+.form-check-input:focus {
+    border-color: var(--be-accent);
+    box-shadow: 0 0 0 0.2rem rgba(var(--be-accent-rgb), 0.2);
+}
+
+/* Menu list rows */
+.be-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+}
+.be-menu-img {
+    flex: 0 0 auto;
+    width: 84px;
+    height: 84px;
+    object-fit: cover;
+    border-radius: var(--be-radius-sm);
+    border: 1px solid var(--be-border);
+}
+.be-menu-row.is-off .be-menu-img { filter: grayscale(1); opacity: 0.7; }
+.be-menu-info { flex: 1 1 220px; min-width: 0; }
+.be-menu-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-left: auto;
+}
+.be-switch-form .form-check { min-width: 9.5rem; }
+
+@media (max-width: 575.98px) {
+    .be-menu-row { flex-wrap: wrap; }
+    .be-menu-actions { width: 100%; margin-left: 0; justify-content: space-between; }
+}
+
+/* Add / edit form */
+.be-preview {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--be-radius-sm);
+    border: 1px solid var(--be-border);
+    background: #FFF1DA;
+}
+
+/* Categories page */
+.be-cat-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 1rem 1.1rem;
+}
+.be-cat-name { display: flex; align-items: center; gap: 0.9rem; flex: 1 1 260px; min-width: 0; }
+.be-cat-icon { width: 42px; height: 42px; font-size: 1.1rem; flex: 0 0 auto; }
+.be-cat-form { display: flex; gap: 0.5rem; flex: 1 1 280px; max-width: 420px; }
+
+@media (max-width: 575.98px) {
+    .be-cat-form { max-width: none; }
+}
