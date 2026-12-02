@@ -4,6 +4,7 @@ namespace App\Http\Requests\Customer;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/** A user's own profile: name and phone. Email, role and status are never accepted. */
 class ProfileUpdateRequest extends FormRequest
 {
     public function authorize(): bool
@@ -18,7 +19,6 @@ class ProfileUpdateRequest extends FormRequest
         }
     }
 
-    /** Only name and phone can be changed here. Email, role and status are never accepted. */
     public function rules(): array
     {
         return [

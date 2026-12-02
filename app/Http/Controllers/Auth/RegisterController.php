@@ -25,9 +25,10 @@ class RegisterController extends Controller
         // Only whitelisted, validated fields are used. The password is hashed by the model cast.
         $user = new User($request->safe()->only(['name', 'email', 'phone', 'address', 'password']));
 
-        // Role and status are assigned server-side and never read from input.
+        // Role and status are assigned explicitly in code.
         $user->role = UserRole::Customer;
         $user->status = UserStatus::Approved;
+        $user->facebook_url = trim((string) $request->validated('facebook_url'));
         $user->save();
 
         event(new Registered($user));

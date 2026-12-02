@@ -10,6 +10,14 @@
         <div class="col-lg-3"><x-account-nav /></div>
 
         <div class="col-lg-9">
+            @if (blank($user->facebook_url))
+                <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                    Add your Facebook name to your account before you make a Buy-for-Me request.
+                    It helps riders and the BinalbaganEats team trust each other.
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            @endif
+
             <div class="be-card p-4 mb-4 d-flex align-items-center gap-3">
                 <span class="be-avatar be-avatar-lg">{{ $user->initials }}</span>
                 <div>
@@ -36,6 +44,11 @@
                 <x-form.input name="phone" label="Mobile number" type="tel" :value="$user->phone" :required="true"
                               autocomplete="tel" placeholder="09171234567"
                               help="Riders use this number to contact you about your delivery." />
+
+                <x-form.input name="facebook_url" label="Facebook name"
+                              :value="$user->facebook_url" :required="true"
+                              autocomplete="name"
+                              help="Enter the name shown on your Facebook profile." />
 
                 <button type="submit" class="btn btn-primary">Save changes</button>
             </form>

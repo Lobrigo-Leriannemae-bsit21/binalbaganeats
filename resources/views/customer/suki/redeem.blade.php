@@ -23,32 +23,52 @@
             </div>
 
             <div class="be-card p-4 mb-4">
-                <h2 class="h5 mb-3">Using points on your cart</h2>
+                <h2 class="h5 mb-3">Using points on your store orders</h2>
 
-                @if ($cartEmpty)
+                @if (! $features['suki'])
+                    <p class="mb-2">Suki Points are paused right now, so they can’t be used on new orders.</p>
+                    <p class="text-muted small mb-3">Your balance is safe and will be here when points are back.</p>
+                    <a href="{{ route('cart.index') }}" class="btn btn-primary">Back to my cart</a>
+
+                @elseif ($groups->isEmpty())
                     <p class="text-muted">Your cart is empty. Add food from a vendor first, and you’ll see how many points you can use.</p>
                     <a href="{{ route('vendors.index') }}" class="btn btn-primary">Browse vendors</a>
 
-                @elseif ($balance < $rules['min_redeem'])
-                    <p class="mb-2">You need at least <strong>{{ $rules['min_redeem'] }} points</strong> to redeem. You have {{ number_format($balance) }}.</p>
-                    <p class="text-muted small mb-3">Keep ordering. Points are added after each delivery.</p>
-                    <a href="{{ route('cart.index') }}" class="btn btn-outline-primary">Back to my cart</a>
-
-                @elseif (! $canRedeem)
-                    <p class="mb-2">Your cart (₱{{ number_format($subtotal, 2) }}) is too small to use points right now.</p>
-                    <p class="text-muted small mb-3">Points can cover up to {{ $rules['max_discount_percent'] }}% of the food subtotal, and at least {{ $rules['min_redeem'] }} points must be used.</p>
-                    <a href="{{ route('cart.index') }}" class="btn btn-outline-primary">Back to my cart</a>
-
                 @else
-                    <p class="mb-1">Food subtotal: <strong>₱{{ number_format($subtotal, 2) }}</strong></p>
-                    <p class="mb-3">
-                        You can use up to <strong>{{ number_format($max) }} points</strong>
-                        (₱{{ number_format($max * $rules['value_pesos'], 2) }} off) on this order.
-                    </p>
-                    <a href="{{ route('checkout.show') }}" class="btn btn-primary">
-                        Go to checkout <i class="bi bi-arrow-right ms-1"></i>
-                    </a>
-                    <p class="small text-muted mt-3 mb-0">You choose how many points to apply on the checkout page.</p>
+                    <p class="text-muted small">Each store is checked out as a separate order.</p>
+                    @foreach ($groups as $vendorId => $group)
+                        @php($vendor = $group['vendorProfile'])
+                        <div class="be-inset p-3 mb-3">
+                            <h3 class="h6 mb-2">{{ $vendor?->business_name ?? 'Store unavailable' }}</h3>
+                            <p class="mb-2">Food subtotal: <strong>₱{{ number_format($group['subtotal'], 2) }}</strong></p>
+
+                            @if ($group['canRedeem'])
+                                <p class="small mb-3">
+                                    You can use up to <strong>{{ number_format($group['maxPoints']) }} points</strong>
+                                    (₱{{ number_format($group['maxPoints'] * $rules['value_pesos'], 2) }} off) on this order.
+                                </p>
+                            @elseif ($balance < $rules['min_redeem'])
+                                <p class="small text-muted mb-3">
+                                    You need at least {{ number_format($rules['min_redeem']) }} points to redeem.
+                                </p>
+                            @else
+                                <p class="small text-muted mb-3">
+                                    This store's order is too small to use points. Points can cover up to {{ $rules['max_discount_percent'] }}% of its food subtotal.
+                                </p>
+                            @endif
+
+                            @if ($group['canCheckout'])
+                                <a href="{{ route('checkout.show', $vendorId) }}" class="btn btn-primary">
+                                    Checkout {{ $vendor?->business_name }}
+                                    <i class="bi bi-arrow-right ms-1"></i>
+                                </a>
+                            @else
+                                <p class="small text-warning mb-0">
+                                    This store has unavailable items or is closed. Review your cart before checking out.
+                                </p>
+                            @endif
+                        </div>
+                    @endforeach
                 @endif
             </div>
 

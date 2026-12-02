@@ -10,14 +10,18 @@
             <h1 class="h3 mb-1">Buy-for-Me</h1>
             <p class="text-muted mb-0">Request items from any establishment and a rider will buy and deliver them to you.</p>
         </div>
-        @if ($atLimit)
+        @if (! $features['buyforme'] || $atLimit)
             <button type="button" class="btn btn-primary" disabled>Make a request</button>
         @else
             <a href="{{ route('buyforme.create') }}" class="btn btn-primary"><i class="bi bi-bag-plus me-1"></i> Make a request</a>
         @endif
     </div>
 
-    @if ($atLimit)
+    @if (! $features['buyforme'])
+        <div class="alert alert-info">
+            <strong>Buy-for-Me is paused right now.</strong> New requests can’t be made, but requests you already made carry on as normal.
+        </div>
+    @elseif ($atLimit)
         <div class="alert alert-warning">You have {{ $limit }} open requests. You can make a new one once one of them is finished.</div>
     @endif
 
@@ -28,8 +32,8 @@
             @foreach ([
                 ['bi-pencil-square', 'Tell us what you need', 'Name the shop and the items.'],
                 ['bi-person-check', 'A rider accepts', 'A rider in your barangay confirms the estimated cost.'],
-                ['bi-phone', 'Pay '.$advancePercent.'% in advance', 'Send the advance by GCash so the rider can buy your items.'],
-                ['bi-house-heart', 'Receive and settle', 'Pay the remaining balance when your items arrive.'],
+                ['bi-wallet2', 'Choose how to pay', 'Use GCash or Cash on Delivery when you make your request.'],
+                ['bi-house-heart', 'Receive your items', 'Pay the balance or total when your items arrive.'],
             ] as [$icon, $title, $text])
                 <div class="col-6 col-lg-3">
                     <div class="be-step-icon mx-auto mb-2"><i class="bi {{ $icon }}"></i></div>
@@ -53,6 +57,7 @@
                         <a href="{{ route('buyforme.show', $item) }}" class="fw-bold text-dark text-decoration-none">{{ $item->request_code }}</a>
                         <div class="small text-muted">
                             {{ $item->establishment_name }} &middot; {{ $item->created_at->format('M j, Y g:i A') }}
+                            &middot; {{ $item->payment_method?->label() ?? 'GCash' }}
                         </div>
                     </div>
                     <span class="be-badge {{ $item->request_status->badgeClass() }}">{{ $item->request_status->label() }}</span>

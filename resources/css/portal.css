@@ -170,6 +170,16 @@ body.role-vendor { --be-on-accent: #1A1A1A; }
     font-size: 0.85rem;
 }
 
+/* Keep password reveal controlled by the app's custom toggle. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+   display: none;
+}
+input[type="password"]::-webkit-credentials-auto-fill-button {
+   visibility: hidden;
+   pointer-events: none;
+}
+
 @media (max-width: 575.98px) {
     .be-portal-auth-card { padding: 1.5rem 1.25rem; }
     .be-content { padding: 1.25rem 0.9rem 2.5rem; }

@@ -33,6 +33,10 @@
                                           autocomplete="street-address"
                                           help="You can change this later when you check out." />
 
+                            <x-form.input name="facebook_url" label="Facebook name" :required="true"
+                                          autocomplete="name"
+                                          help="Enter the name shown on your Facebook profile." />
+
                             <div class="row">
                                 <div class="col-sm-6">
                                     <x-form.input name="password" label="Password" type="password"

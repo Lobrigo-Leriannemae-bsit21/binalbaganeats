@@ -19,6 +19,7 @@
 
     <x-customer-navbar />
     <x-flash />
+    <div class="be-cart-feedback d-none" data-cart-feedback role="status" aria-live="polite" aria-atomic="true"></div>
 
     <main class="flex-grow-1">
         @yield('content')

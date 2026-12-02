@@ -11,6 +11,7 @@ import '../css/portal.css';
 import '../css/menu.css';
 import '../css/vendor-orders.css';
 import '../css/rider.css';
+import '../css/admin-reports.css';
 
 import * as bootstrap from 'bootstrap';
 
@@ -30,6 +31,8 @@ document.addEventListener('click', (event) => {
     const reveal = input.type === 'password';
     input.type = reveal ? 'text' : 'password';
     button.querySelector('i').className = reveal ? 'bi bi-eye-slash' : 'bi bi-eye';
+    button.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+    button.setAttribute('aria-pressed', reveal ? 'true' : 'false');
 });
 
 // Quantity steppers (used by <x-quantity-input>)
@@ -66,6 +69,83 @@ document.addEventListener('change', (event) => {
 
     const form = target.closest?.('form[data-autosubmit]');
     if (form) form.requestSubmit();
+});
+
+// Add items without navigating away from the store menu or its scroll position.
+let cartFeedbackTimeout;
+
+const showCartFeedback = (feedback, message, type) => {
+    feedback.textContent = message;
+    feedback.classList.remove('d-none', 'text-success', 'text-danger');
+    feedback.classList.add(type === 'success' ? 'text-success' : 'text-danger');
+
+    window.clearTimeout(cartFeedbackTimeout);
+    cartFeedbackTimeout = window.setTimeout(() => {
+        feedback.classList.add('d-none');
+    }, 4000);
+};
+
+document.addEventListener('submit', async (event) => {
+    const form = event.target.closest?.('form[data-cart-add]');
+    if (!form) return;
+
+    const button = form.querySelector('button[type="submit"]');
+    const feedback = document.querySelector('[data-cart-feedback]');
+    if (!button || !feedback) return;
+
+    event.preventDefault();
+    if (button.disabled) return;
+
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        const contentType = response.headers.get('content-type') || '';
+
+        if (!contentType.includes('application/json')) {
+            showCartFeedback(feedback, response.status === 419
+                ? 'Your session expired. Refresh the page and sign in again.'
+                : 'Could not add this item. Please refresh the page and try again.', 'error');
+            return;
+        }
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            const validationMessage = Object.values(result.errors || {}).flat()[0];
+            const message = response.status >= 500
+                ? 'Could not add this item right now. Please try again.'
+                : result.message || validationMessage || 'Could not add this item. Please try again.';
+            showCartFeedback(feedback, message, 'error');
+            return;
+        }
+
+        showCartFeedback(feedback, result.message, 'success');
+
+        const cartCount = Number(result.cartCount);
+        const cartBadge = document.querySelector('[data-cart-count]');
+        const cartLink = document.querySelector('[data-cart-link]');
+
+        if (cartBadge && Number.isFinite(cartCount)) {
+            cartBadge.textContent = cartCount > 99 ? '99+' : String(cartCount);
+            cartBadge.classList.toggle('d-none', cartCount === 0);
+            cartLink?.setAttribute('aria-label', `My cart (${cartCount} items)`);
+        }
+    } catch {
+        showCartFeedback(feedback, 'Could not reach the server. Check your connection and try again.', 'error');
+    } finally {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+    }
 });
 
 // Ask before submitting forms marked data-confirm="Are you sure?"

@@ -36,12 +36,12 @@ class CheckoutService
      *
      * @throws OrderException
      */
-    public function placeOrder(User $customer, array $data, ?UploadedFile $proof): Order
+    public function placeOrder(User $customer, array $data, ?UploadedFile $proof, int $vendorId): Order
     {
         $method = PaymentMethod::from($data['payment_method']);
         $isGcash = $method === PaymentMethod::Gcash;
 
-        $lines = $this->cart->lines();
+        $lines = $this->cart->lines($vendorId);
 
         if ($lines->isEmpty()) {
             throw new OrderException('Your cart is empty.');
@@ -61,7 +61,7 @@ class CheckoutService
 
         try {
             $order = DB::transaction(
-                fn () => $this->createOrder($customer, $data, $method, $quantities, $proofPath)
+                fn () => $this->createOrder($customer, $data, $method, $quantities, $proofPath, $vendorId)
             );
         } catch (Throwable $e) {
             if ($proofPath !== null) {
@@ -71,7 +71,7 @@ class CheckoutService
             throw (OrderException::fromDuplicateReference($e) ?? $e);
         }
 
-        $this->cart->clear();
+        $this->cart->clearVendor($vendorId);
 
         $this->vendorNotifier->newOrder($order);
 
@@ -84,7 +84,8 @@ class CheckoutService
         array $data,
         PaymentMethod $method,
         Collection $quantities,
-        ?string $proofPath
+        ?string $proofPath,
+        int $vendorId
     ): Order {
         // Lock the menu rows so prices and availability cannot change mid-checkout.
         $items = MenuItem::query()
@@ -107,8 +108,8 @@ class CheckoutService
 
         $vendorIds = $items->pluck('vendor_id')->unique();
 
-        if ($vendorIds->count() !== 1) {
-            throw new OrderException('Your cart contains items from more than one vendor.');
+        if ($vendorIds->count() !== 1 || (int) $vendorIds->first() !== $vendorId) {
+            throw new OrderException('Your cart has changed. Please review the selected store and try again.');
         }
 
         $vendorId = (int) $vendorIds->first();

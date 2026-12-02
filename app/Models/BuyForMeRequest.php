@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BuyForMePayment;
 use App\Enums\BuyForMeSettlement;
 use App\Enums\BuyForMeStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -19,10 +20,11 @@ class BuyForMeRequest extends Model
         'establishment_name',
         'items_summary',
         'delivery_address',
-        'maximum_budget',          // no longer used (kept for the original schema)
+        'maximum_budget',          // the budget the customer set for the items
         'actual_expense',
-        'estimated_expense',
+        'estimated_expense',       // equals the customer's budget (older requests: the rider's estimate)
         'delivery_fee',
+        'payment_method',
         'advance_amount',
         'advance_confirmed_at',
         'gcash_reference_number',
@@ -41,6 +43,7 @@ class BuyForMeRequest extends Model
             'delivery_fee' => 'decimal:2',
             'advance_amount' => 'decimal:2',
             'advance_confirmed_at' => 'datetime',
+            'payment_method' => BuyForMePayment::class,
             'request_status' => BuyForMeStatus::class,
             'settlement_status' => BuyForMeSettlement::class,
         ];
@@ -68,6 +71,13 @@ class BuyForMeRequest extends Model
         return $this->hasMany(StatusHistory::class);
     }
 
+    // ---- Payment ----
+
+    public function isCod(): bool
+    {
+        return $this->payment_method === BuyForMePayment::Cod;
+    }
+
     // ---- Money (all maths in whole centavos to avoid rounding errors) ----
 
     public function feeCents(): int
@@ -80,7 +90,15 @@ class BuyForMeRequest extends Model
         return self::cents($this->advance_amount);
     }
 
-    /** Estimated food + delivery fee, or null until the rider confirms an estimate. */
+    /** The customer's budget for the items (older requests: the rider's estimate), or null. */
+    public function budgetCents(): ?int
+    {
+        $value = $this->maximum_budget ?? $this->estimated_expense;
+
+        return $value === null ? null : self::cents($value);
+    }
+
+    /** Budget + delivery fee, or null until there is a budget or estimate. */
     public function estimatedTotalCents(): ?int
     {
         return $this->estimated_expense === null
@@ -103,7 +121,7 @@ class BuyForMeRequest extends Model
 
     /**
      * What is still owed after the confirmed advance (negative = the rider returns change).
-     * Uses the final total once known, otherwise the estimate.
+     * Uses the final total once known, otherwise the estimate. Cash on Delivery has no advance.
      */
     public function remainingCents(): ?int
     {

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\AddressUpdateRequest;
-use App\Http\Requests\Customer\ProfileUpdateRequest;
+use App\Http\Requests\Customer\CustomerProfileUpdateRequest;
 use App\Models\DeliveryZone;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -17,10 +17,15 @@ class ProfileController extends Controller
         return view('customer.account.profile', ['user' => $request->user()]);
     }
 
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(CustomerProfileUpdateRequest $request): RedirectResponse
     {
-        // Only the validated name and phone are saved.
-        $request->user()->update($request->validated());
+        $user = $request->user();
+        $data = $request->validated();
+
+        // Only name, phone and Facebook name are saved. Email, role and status are never accepted.
+        $user->fill(['name' => $data['name'], 'phone' => $data['phone']]);
+        $user->facebook_url = $data['facebook_url'];
+        $user->save();
 
         return redirect()->route('account.profile')->with('success', 'Your profile was updated.');
     }

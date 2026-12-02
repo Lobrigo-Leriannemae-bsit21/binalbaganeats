@@ -55,26 +55,24 @@ class SukiPointController extends Controller
         ]);
     }
 
-    /** Shows how many points the customer can use on the CURRENT cart. */
+    /** Shows store-specific point redemption limits for the customer's cart. */
     public function redeem(Request $request, CartService $cart): View
     {
         $user = $request->user();
         $rules = $this->suki->rules();
-
-        $lines = $cart->lines();
-        $subtotal = $cart->subtotal($lines);
-        $subtotalCents = (int) round($subtotal * 100);
-
         $balance = $this->suki->availableBalance($user);
-        $max = $this->suki->maxRedeemable($balance, $subtotalCents);
+        $groups = $cart->groups()->map(function (array $group) use ($balance, $rules): array {
+            $subtotalCents = (int) round($group['subtotal'] * 100);
+            $group['maxPoints'] = $this->suki->maxRedeemable($balance, $subtotalCents);
+            $group['canRedeem'] = $group['maxPoints'] >= $rules['min_redeem'];
+
+            return $group;
+        });
 
         return view('customer.suki.redeem', [
             'rules' => $rules,
             'balance' => $balance,
-            'cartEmpty' => $lines->isEmpty(),
-            'subtotal' => $subtotal,
-            'max' => $max,
-            'canRedeem' => $max >= $rules['min_redeem'],
+            'groups' => $groups,
         ]);
     }
 }

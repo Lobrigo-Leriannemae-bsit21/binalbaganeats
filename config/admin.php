@@ -9,4 +9,8 @@ return [
     'phone' => env('ADMIN_PHONE'),
     'password' => env('ADMIN_PASSWORD'),
 
+    // A delivery that waits for a rider (or has not been picked up) longer than this many minutes
+    // is marked "stuck" on the administrator screens.
+    'stuck_after_minutes' => 30,
+
 ];

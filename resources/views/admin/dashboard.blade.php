@@ -21,9 +21,12 @@
     ];
 
     $attention = [
-        ['Vendor applications', $s['vendors_pending'], 'bi-shop'],
-        ['Rider applications', $s['riders_pending'], 'bi-bicycle'],
-        ['Rider documents under review', $s['documents_pending'], 'bi-file-earmark-check'],
+        ['Vendor applications', $s['vendors_pending'], 'bi-shop', route('admin.vendors.index', ['status' => 'pending'])],
+        ['Rider applications', $s['riders_pending'], 'bi-bicycle', route('admin.riders.index', ['status' => 'pending'])],
+        ['Rider documents under review', $s['documents_pending'], 'bi-file-earmark-check', route('admin.riders.index', ['docs' => 'pending'])],
+        ['Refunds to return', $extra['refunds'], 'bi-cash-coin', route('admin.payments.index', ['view' => 'refunds'])],
+        ['Buy-for-Me advances to settle', $extra['advances'], 'bi-arrow-counterclockwise', route('admin.buyforme.index', ['tab' => 'refunds'])],
+        ['Deliveries waiting over '.$extra['stuckMinutes'].' min', $extra['stuck'], 'bi-truck', route('admin.deliveries.index', ['tab' => 'waiting'])],
     ];
 @endphp
 
@@ -90,14 +93,14 @@
         <div class="be-card p-4 h-100">
             <h2 class="h5 mb-3">Needs attention</h2>
 
-            @foreach ($attention as [$label, $count, $icon])
-                <div class="d-flex justify-content-between align-items-center py-2 {{ $loop->last ? '' : 'border-bottom' }}">
+            @foreach ($attention as [$label, $count, $icon, $url])
+                <a href="{{ $url }}" class="d-flex justify-content-between align-items-center gap-2 py-2 text-decoration-none text-dark {{ $loop->last ? '' : 'border-bottom' }}">
                     <span><i class="bi {{ $icon }} me-2 text-muted"></i>{{ $label }}</span>
                     <span class="be-badge {{ $count > 0 ? 'be-badge-warning' : 'be-badge-neutral' }}">{{ $n($count) }}</span>
-                </div>
+                </a>
             @endforeach
 
-            <p class="small text-muted mt-3 mb-0">Applications wait here until they are reviewed.</p>
+            <p class="small text-muted mt-3 mb-0">Select a row to see what is waiting.</p>
         </div>
     </div>
 </div>
@@ -167,7 +170,7 @@
                 <tbody>
                     @foreach ($recentOrders as $order)
                         <tr>
-                            <td class="fw-semibold">{{ $order->order_number }}</td>
+                            <td class="fw-semibold"><a href="{{ route('admin.orders.show', $order->id) }}" class="text-dark">{{ $order->order_number }}</a></td>
                             <td>{{ $order->customer?->name ?? '—' }}</td>
                             <td>{{ $order->vendorProfile?->business_name ?? '—' }}</td>
                             <td class="text-end">{{ (int) $order->items_sum_quantity }}</td>
@@ -200,6 +203,7 @@
                         <th scope="col">Type</th>
                         <th scope="col">Details</th>
                         <th scope="col">Applied</th>
+                        <th scope="col"><span class="visually-hidden">Review</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -218,6 +222,7 @@
                                 @endif
                             </td>
                             <td class="text-nowrap text-muted small">{{ $applicant->created_at->format('M j, Y') }}</td>
+                            <td class="text-end"><a href="{{ route('admin.users.show', $applicant->id) }}" class="btn btn-primary btn-sm">Review</a></td>
                         </tr>
                     @endforeach
                 </tbody>

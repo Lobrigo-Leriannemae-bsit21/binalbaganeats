@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DeliveryZone extends Model
@@ -33,6 +34,13 @@ class DeliveryZone extends Model
     public function buyForMeRequests(): HasMany
     {
         return $this->hasMany(BuyForMeRequest::class);
+    }
+
+    /** Riders who chose to serve this barangay. */
+    public function riders(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'rider_service_zones', 'delivery_zone_id', 'rider_id')
+            ->withTimestamps();
     }
 
     public function scopeActive(Builder $query): Builder

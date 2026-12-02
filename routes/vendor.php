@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::prefix('vendor')->name('vendor.')->group(function () {
+Route::prefix('vendor')->name('vendor.')->middleware('nostore')->group(function () {
 
     // Guests only
     Route::middleware('guest')->group(function () {
@@ -78,6 +78,9 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
         Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
         Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])
             ->whereUuid('notification')->name('notifications.read');
+        Route::delete('notifications/{notification}', [NotificationController::class, 'destroy'])
+            ->whereUuid('notification')->name('notifications.destroy');
+        Route::delete('notifications', [NotificationController::class, 'destroyAll'])->name('notifications.destroy-all');
 
         // Account
         Route::get('account/profile', [AccountController::class, 'profile'])->name('account.profile');

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BuyForMePayment;
 use App\Enums\BuyForMeSettlement;
 use App\Enums\BuyForMeStatus;
 use App\Exceptions\BuyForMeException;
@@ -16,13 +17,17 @@ use Throwable;
 
 /**
  * Every Buy-for-Me action goes through here, so the customer pages, the rider pages, the development
- * command and (later) the admin app all follow the same rules.
+ * command and the admin app all follow the same rules.
  *
- * Flow:
- *  Open Request -> Accepted -> Awaiting Advance Payment -> Purchasing -> On the Way -> Delivered
- *  (Cancelled is possible until the customer submits the advance.)
+ * The CUSTOMER sets a budget for the items and chooses how to pay:
+ *  GCash:  Open -> Accepted -> Awaiting Advance Payment -> Purchasing -> On the Way -> Delivered
+ *          (the customer sends the payment first; the rider returns any change on delivery)
+ *  COD:    Open -> Accepted -> Purchasing -> On the Way -> Delivered
+ *          (the rider buys with their own money; the customer pays the actual cost + delivery fee on arrival,
+ *           and the rider returns any change)
+ * Cancelled is possible until the customer submits a payment (GCash) or until a rider accepts (COD).
  *
- * Settlement: Unassigned -> Awaiting Advance -> Advance Submitted -> Partially Paid -> Fully Paid
+ * Requests made before the budget existed have no budget: the rider gives an estimate the old way.
  */
 class BuyForMeService
 {
@@ -30,6 +35,7 @@ class BuyForMeService
         private readonly CustomerNotifier $notifier,
         private readonly RiderNotifier $riderNotifier,
         private readonly RiderWorkload $workload,
+        private readonly BuyForMeNotices $notices,
     ) {
     }
 
@@ -38,9 +44,29 @@ class BuyForMeService
     /** @param array<string, mixed> $data Validated form data. */
     public function create(User $customer, array $data): BuyForMeRequest
     {
-        return DB::transaction(function () use ($customer, $data) {
+        $payment = BuyForMePayment::tryFrom((string) ($data['payment_method'] ?? ''))
+            ?? throw new BuyForMeException('Choose how you will pay.');
+
+        $budgetCents = (int) round(((float) ($data['maximum_budget'] ?? 0)) * 100);
+        $min = (int) config('buyforme.min_budget', 20);
+        $max = (int) config('buyforme.max_budget', 5000);
+        $codMax = (int) config('buyforme.max_cod_budget', 1000);
+
+        if ($budgetCents < $min * 100 || $budgetCents > $max * 100) {
+            throw new BuyForMeException('The budget must be between ₱'.number_format($min).' and ₱'.number_format($max).'.');
+        }
+
+        if ($payment === BuyForMePayment::Cod && $budgetCents > $codMax * 100) {
+            throw new BuyForMeException('For Cash on Delivery the budget can be at most ₱'.number_format($codMax).'. Choose GCash for a bigger budget.');
+        }
+
+        return DB::transaction(function () use ($customer, $data, $payment, $budgetCents) {
             // Lock the customer row so two simultaneous submissions cannot exceed the limit.
-            User::query()->whereKey($customer->id)->lockForUpdate()->first();
+            $locked = User::query()->whereKey($customer->id)->lockForUpdate()->first();
+
+            if (blank($locked?->facebook_url)) {
+                throw new BuyForMeException('Add your Facebook name to your account before you make a request.');
+            }
 
             $limit = (int) config('buyforme.max_open_requests', 3);
 
@@ -59,6 +85,8 @@ class BuyForMeService
                 throw new BuyForMeException('The selected delivery zone is no longer available. Please choose another.');
             }
 
+            $budget = $this->money($budgetCents);
+
             $request = BuyForMeRequest::create([
                 'request_code' => 'TMP-'.Str::random(20), // replaced below once the id is known
                 'customer_id' => $customer->id,
@@ -66,7 +94,10 @@ class BuyForMeService
                 'establishment_name' => $data['establishment_name'],
                 'items_summary' => $data['items_summary'],
                 'delivery_address' => $data['delivery_address'],
+                'maximum_budget' => $budget,
+                'estimated_expense' => $budget, // the customer's budget is the estimate
                 'delivery_fee' => $zone->delivery_fee, // fee captured now, like an order
+                'payment_method' => $payment,
                 'request_status' => BuyForMeStatus::Open,
                 'settlement_status' => BuyForMeSettlement::Unassigned,
             ]);
@@ -86,8 +117,8 @@ class BuyForMeService
     }
 
     /**
-     * Free until the advance is submitted. After that the customer must contact support
-     * (refunds are handled outside the app).
+     * Free until the customer submits a payment (GCash), or until a rider accepts (COD, because the
+     * rider then starts buying with their own money). After that the customer must contact support.
      *
      * @throws BuyForMeException
      */
@@ -117,8 +148,8 @@ class BuyForMeService
     }
 
     /**
-     * Stores the customer's advance GCash reference and screenshot (private disk).
-     * Allowed only while the rider is waiting for the advance. The rider is notified.
+     * Stores the customer's GCash reference and screenshot (private disk).
+     * Allowed only while the rider is waiting for the payment. The rider is notified.
      *
      * @throws BuyForMeException
      */
@@ -137,7 +168,7 @@ class BuyForMeService
 
                 if ($locked->request_status !== BuyForMeStatus::AwaitingAdvance
                     || $locked->settlement_status !== BuyForMeSettlement::AwaitingAdvance) {
-                    throw new BuyForMeException('This request is not waiting for an advance payment.');
+                    throw new BuyForMeException('This request is not waiting for a payment.');
                 }
 
                 $oldPath = $locked->advance_proof;
@@ -164,8 +195,12 @@ class BuyForMeService
     // ------------------------------------------------------------------- rider
 
     /**
-     * First rider to accept gets it. The rider must serve the request's barangay, have a GCash
-     * number (customers send the advance there) and have room for another job.
+     * First rider to accept gets it. The rider must serve the request's barangay and have room for another job.
+     *
+     * GCash: the request moves on to "Awaiting Advance Payment" and the payment amount is worked out now
+     *        (the rider needs a GCash number, because the customer sends the money there).
+     * COD:   the request moves on to "Purchasing": the rider buys with their own money.
+     * An old request that has no budget stays at "Accepted", and the rider gives an estimate.
      */
     public function acceptByRider(BuyForMeRequest $request, User $rider): BuyForMeRequest
     {
@@ -187,8 +222,8 @@ class BuyForMeService
                 throw new BuyForMeException('This request is outside the barangays you serve.');
             }
 
-            if (blank($rider->gcash_number)) {
-                throw new BuyForMeException('Add your GCash number in your profile first, so the customer knows where to send the advance payment.');
+            if (! $locked->isCod() && blank($rider->gcash_number)) {
+                throw new BuyForMeException('Add your GCash number in your profile first, so the customer knows where to send the payment.');
             }
 
             if (! $this->workload->hasRoom($rider)) {
@@ -197,15 +232,51 @@ class BuyForMeService
                 );
             }
 
-            $this->moveTo($locked, BuyForMeStatus::Accepted, $rider, ['rider_id' => $rider->id]);
+            $budgetCents = $locked->budgetCents();
 
-            DB::afterCommit(fn () => $this->riderNotifier->retireAlerts('bfm:'.$locked->id));
+            // An older request with no budget: the rider gives an estimate next, as before.
+            if ($budgetCents === null) {
+                $this->moveTo($locked, BuyForMeStatus::Accepted, $rider, ['rider_id' => $rider->id]);
+
+                DB::afterCommit(fn () => $this->riderNotifier->retireAlerts('bfm:'.$locked->id));
+
+                return $locked;
+            }
+
+            // The customer notice is sent once below, so the two steps do not each send their own.
+            $this->moveTo($locked, BuyForMeStatus::Accepted, $rider, ['rider_id' => $rider->id], false);
+
+            if ($locked->isCod()) {
+                $this->moveTo($locked, BuyForMeStatus::Purchasing, $rider, [
+                    'settlement_status' => BuyForMeSettlement::PayOnDelivery,
+                ], false);
+            } else {
+                $totalCents = $budgetCents + $locked->feeCents();
+
+                // The payment is a share of the budget + delivery fee, rounded UP to a whole peso.
+                $percent = max(1, min(100, (int) config('buyforme.advance_percent', 100)));
+                $advancePesos = intdiv($totalCents * $percent + 9999, 10000);
+
+                $this->moveTo($locked, BuyForMeStatus::AwaitingAdvance, $rider, [
+                    'advance_amount' => $this->money($advancePesos * 100),
+                    'settlement_status' => BuyForMeSettlement::AwaitingAdvance,
+                ], false);
+            }
+
+            DB::afterCommit(function () use ($locked, $rider) {
+                $this->riderNotifier->retireAlerts('bfm:'.$locked->id);
+                $this->notices->accepted($locked->fresh(['customer']), $rider);
+            });
 
             return $locked;
         });
     }
 
-    /** Rider confirms the estimated food cost. The advance is calculated here. */
+    /**
+     * Only for OLD requests that have no budget: the rider confirms the estimated cost and the payment is worked out.
+     *
+     * @throws BuyForMeException
+     */
     public function confirmEstimate(BuyForMeRequest $request, User $rider, string|float|int $estimatedPesos): BuyForMeRequest
     {
         $estimateCents = (int) round(((float) $estimatedPesos) * 100);
@@ -219,18 +290,21 @@ class BuyForMeService
             $locked = $this->lock($request);
             $this->assertRider($locked, $rider);
 
+            if ($locked->estimated_expense !== null) {
+                throw new BuyForMeException('The customer already set a budget for this request, so there is no estimate to confirm.');
+            }
+
             if ($locked->request_status !== BuyForMeStatus::Accepted) {
                 throw new BuyForMeException('The estimate can only be confirmed right after accepting the request.');
             }
 
             if (blank($rider->gcash_number)) {
-                throw new BuyForMeException('Add your GCash number first, so the customer knows where to send the advance.');
+                throw new BuyForMeException('Add your GCash number first, so the customer knows where to send the payment.');
             }
 
             $totalCents = $estimateCents + $locked->feeCents();
 
-            // Advance = percent of the estimated total, rounded UP to a whole peso.
-            $percent = max(1, min(100, (int) config('buyforme.advance_percent', 50)));
+            $percent = max(1, min(100, (int) config('buyforme.advance_percent', 100)));
             $advancePesos = intdiv($totalCents * $percent + 9999, 10000);
 
             $this->moveTo($locked, BuyForMeStatus::AwaitingAdvance, $rider, [
@@ -243,7 +317,7 @@ class BuyForMeService
         });
     }
 
-    /** Rider checked their own GCash account and received the advance. */
+    /** Rider checked their own GCash account and received the payment. */
     public function confirmAdvance(BuyForMeRequest $request, User $rider): BuyForMeRequest
     {
         return DB::transaction(function () use ($request, $rider) {
@@ -252,7 +326,7 @@ class BuyForMeService
 
             if ($locked->request_status !== BuyForMeStatus::AwaitingAdvance
                 || $locked->settlement_status !== BuyForMeSettlement::AdvanceSubmitted) {
-                throw new BuyForMeException('There is no submitted advance payment to confirm.');
+                throw new BuyForMeException('There is no submitted payment to confirm.');
             }
 
             $this->moveTo($locked, BuyForMeStatus::Purchasing, $rider, [
@@ -275,7 +349,7 @@ class BuyForMeService
 
             if ($locked->request_status !== BuyForMeStatus::AwaitingAdvance
                 || $locked->settlement_status !== BuyForMeSettlement::AdvanceSubmitted) {
-                throw new BuyForMeException('There is no submitted advance payment to reject.');
+                throw new BuyForMeException('There is no submitted payment to reject.');
             }
 
             $oldProof = $locked->advance_proof;
@@ -299,8 +373,8 @@ class BuyForMeService
     }
 
     /**
-     * Rider records what they actually spent. It may be at most "overrun_percent" above the
-     * estimate. The receipt photo is stored on the private disk (the rider app requires it).
+     * Rider records what they actually spent. It may be at most "overrun_percent" above the customer's budget.
+     * The receipt photo is stored on the private disk (the rider app requires it).
      */
     public function recordPurchase(BuyForMeRequest $request, User $rider, string|float|int $actualPesos, ?UploadedFile $receipt = null): BuyForMeRequest
     {
@@ -318,17 +392,17 @@ class BuyForMeService
                 $this->assertRider($locked, $rider);
 
                 if ($locked->request_status !== BuyForMeStatus::Purchasing) {
-                    throw new BuyForMeException('Purchases can only be recorded after the advance is confirmed.');
+                    throw new BuyForMeException('Purchases can only be recorded once the request is at the buying stage.');
                 }
 
-                $estimateCents = (int) round(((float) $locked->estimated_expense) * 100);
+                $budgetCents = $locked->budgetCents() ?? 0;
                 $percent = max(0, (int) config('buyforme.overrun_percent', 10));
-                $capCents = intdiv($estimateCents * (100 + $percent), 100);
+                $capCents = intdiv($budgetCents * (100 + $percent), 100);
 
                 if ($actualCents > $capCents) {
                     throw new BuyForMeException(
-                        'The actual expense can be at most ₱'.number_format($capCents / 100, 2)
-                        ." ({$percent}% above the ₱".number_format($estimateCents / 100, 2).' estimate). '
+                        'The actual cost can be at most ₱'.number_format($capCents / 100, 2)
+                        ." ({$percent}% above the customer’s ₱".number_format($budgetCents / 100, 2).' budget). '
                         .'Contact the customer, then ask an admin to adjust the amount.'
                     );
                 }
@@ -379,7 +453,7 @@ class BuyForMeService
     }
 
     /** Validates the status order, saves the change, writes the history and notifies the people involved. */
-    private function moveTo(BuyForMeRequest $locked, BuyForMeStatus $next, ?User $actor, array $extra = []): void
+    private function moveTo(BuyForMeRequest $locked, BuyForMeStatus $next, ?User $actor, array $extra = [], bool $notifyCustomer = true): void
     {
         if (! $locked->request_status->canTransitionTo($next)) {
             throw new BuyForMeException(
@@ -395,8 +469,10 @@ class BuyForMeService
         ]);
 
         // Notify only after the change is safely saved.
-        DB::afterCommit(function () use ($locked, $next, $actor) {
-            $this->notifier->buyForMeStatusChanged($locked, $next, $actor);
+        DB::afterCommit(function () use ($locked, $next, $actor, $notifyCustomer) {
+            if ($notifyCustomer) {
+                $this->notifier->buyForMeStatusChanged($locked, $next, $actor);
+            }
 
             if ($next === BuyForMeStatus::Cancelled && $locked->rider_id && ($rider = User::query()->find($locked->rider_id))) {
                 $this->riderNotifier->requestCancelled($locked, $rider);

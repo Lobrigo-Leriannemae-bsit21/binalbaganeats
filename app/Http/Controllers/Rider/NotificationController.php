@@ -25,6 +25,7 @@ class NotificationController extends Controller
             'notifications' => $query->paginate(10)->withQueryString(),
             'filter' => $filter,
             'unreadCount' => $user->notifications()->whereNull('read_at')->count(),
+            'notificationCount' => $user->notifications()->count(),
         ]);
     }
 
@@ -54,5 +55,21 @@ class NotificationController extends Controller
             ->update(['read_at' => now()]);
 
         return redirect()->route('rider.notifications.index')->with('success', 'All notifications were marked as read.');
+    }
+
+    public function destroy(Request $request, string $notification): RedirectResponse
+    {
+        $request->user()->notifications()->whereKey($notification)->firstOrFail()->delete();
+
+        $filters = $request->query('filter') === 'unread' ? ['filter' => 'unread'] : [];
+
+        return redirect()->route('rider.notifications.index', $filters)->with('success', 'Notification deleted.');
+    }
+
+    public function destroyAll(Request $request): RedirectResponse
+    {
+        $request->user()->notifications()->delete();
+
+        return redirect()->route('rider.notifications.index')->with('success', 'All notifications were deleted.');
     }
 }

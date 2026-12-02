@@ -17,15 +17,25 @@
     $hasActual = $buyForMe->actual_expense !== null;
     $mapUrl = 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(trim($buyForMe->delivery_address.', '.($zone?->zone_name ?? '').', Binalbagan, Negros Occidental'));
 
-    $stages = [1 => 'Accepted', 2 => 'Awaiting advance', 3 => 'Buying items', 4 => 'On the way', 5 => 'Delivered'];
-    $current = match ($status) {
-        \App\Enums\BuyForMeStatus::Accepted => 1,
-        \App\Enums\BuyForMeStatus::AwaitingAdvance => 2,
-        \App\Enums\BuyForMeStatus::Purchasing => 3,
-        \App\Enums\BuyForMeStatus::OnTheWay => 4,
-        \App\Enums\BuyForMeStatus::Delivered => 5,
-        default => 0,
-    };
+    $stages = $buyForMe->isCod()
+        ? [1 => 'Accepted', 2 => 'Buying items', 3 => 'On the way', 4 => 'Delivered']
+        : [1 => 'Accepted', 2 => 'Awaiting advance', 3 => 'Buying items', 4 => 'On the way', 5 => 'Delivered'];
+    $current = $buyForMe->isCod()
+        ? match ($status) {
+            \App\Enums\BuyForMeStatus::Accepted => 1,
+            \App\Enums\BuyForMeStatus::Purchasing => 2,
+            \App\Enums\BuyForMeStatus::OnTheWay => 3,
+            \App\Enums\BuyForMeStatus::Delivered => 4,
+            default => 0,
+        }
+        : match ($status) {
+            \App\Enums\BuyForMeStatus::Accepted => 1,
+            \App\Enums\BuyForMeStatus::AwaitingAdvance => 2,
+            \App\Enums\BuyForMeStatus::Purchasing => 3,
+            \App\Enums\BuyForMeStatus::OnTheWay => 4,
+            \App\Enums\BuyForMeStatus::Delivered => 5,
+            default => 0,
+        };
 @endphp
 
 <nav aria-label="breadcrumb">
@@ -50,7 +60,7 @@
     @else
         <ol class="be-hprogress">
             @foreach ($stages as $number => $label)
-                @php $state = ($number < $current || $current === 5) ? 'done' : ($number === $current ? 'current' : 'todo'); @endphp
+                @php $state = ($number < $current || $current === count($stages)) ? 'done' : ($number === $current ? 'current' : 'todo'); @endphp
                 <li class="{{ $state }}" @if ($state === 'current') aria-current="step" @endif>
                     <span class="dot">@if ($state === 'done')<i class="bi bi-check-lg"></i>@endif</span>
                     {{ $label }}
@@ -119,7 +129,9 @@
         @endif
 
     @elseif ($status === \App\Enums\BuyForMeStatus::Purchasing)
-        <p class="mb-3">The advance is confirmed. Buy the items, then record what you spent and upload the receipt.</p>
+        <p class="mb-3">
+            {{ $buyForMe->isCod() ? 'Buy the items, then record what you spent and upload the receipt. The customer will pay the total on delivery.' : 'The advance is confirmed. Buy the items, then record what you spent and upload the receipt.' }}
+        </p>
         <form method="POST" action="{{ route('rider.buyforme.act', [$buyForMe->id, 'purchase']) }}" enctype="multipart/form-data" novalidate>
             @csrf
             <div class="row g-3 mb-3">
@@ -151,7 +163,9 @@
         <form method="POST" action="{{ route('rider.buyforme.act', [$buyForMe->id, 'deliver']) }}" novalidate>
             @csrf
             <div class="be-inset p-3 mb-3">
-                @if ($remaining > 0)
+                @if ($buyForMe->isCod())
+                    Collect <strong class="be-price fs-5">{{ $peso($remaining) }}</strong> in cash for the items and delivery fee.
+                @elseif ($remaining > 0)
                     Collect <strong class="be-price fs-5">{{ $peso($remaining) }}</strong> from the customer (final total {{ $peso($buyForMe->finalTotalCents()) }} minus the advance of {{ $peso($buyForMe->advanceCents()) }}).
                 @elseif ($remaining < 0)
                     Return <strong class="be-price fs-5">{{ $peso(abs($remaining)) }}</strong> in cash to the customer. The advance was more than the final total of {{ $peso($buyForMe->finalTotalCents()) }}.
@@ -162,7 +176,8 @@
             <div class="form-check mb-3">
                 <input class="form-check-input @error('settled') is-invalid @enderror" type="checkbox" id="settled" name="settled" value="1" required>
                 <label class="form-check-label" for="settled">
-                    @if ($remaining > 0) I collected {{ $peso($remaining) }} from the customer
+                    @if ($buyForMe->isCod()) I collected {{ $peso($remaining) }} in cash from the customer
+                    @elseif ($remaining > 0) I collected {{ $peso($remaining) }} from the customer
                     @elseif ($remaining < 0) I returned {{ $peso(abs($remaining)) }} to the customer
                     @else I handed over the items and nothing is owed @endif
                 </label>
@@ -191,6 +206,9 @@
 
         <div class="be-card p-4">
             <h2 class="h6 text-uppercase text-muted mb-3">Cost &amp; payment</h2>
+            <div class="d-flex justify-content-between mb-2">
+                <span>Payment method</span><strong>{{ $buyForMe->payment_method?->label() ?? 'GCash' }}</strong>
+            </div>
             <div class="d-flex justify-content-between mb-2"><span>Delivery fee</span><span>{{ $peso($buyForMe->feeCents()) }}</span></div>
             @if ($estimateCents !== null)
                 <div class="d-flex justify-content-between mb-2"><span>Estimated items</span><span>{{ $peso($estimateCents) }}</span></div>
@@ -198,7 +216,12 @@
             @if ($hasActual)
                 <div class="d-flex justify-content-between mb-2"><span>Actual items</span><span>{{ $peso((int) round(((float) $buyForMe->actual_expense) * 100)) }}</span></div>
             @endif
-            @if ($buyForMe->advance_amount !== null)
+            @if ($buyForMe->isCod() && $hasActual)
+                <div class="d-flex justify-content-between mb-2">
+                    <strong>{{ $status === \App\Enums\BuyForMeStatus::Delivered ? 'Payment status' : 'Collect on delivery' }}</strong>
+                    <strong>{{ $status === \App\Enums\BuyForMeStatus::Delivered ? 'Paid in full' : $peso($buyForMe->finalTotalCents()) }}</strong>
+                </div>
+            @elseif (! $buyForMe->isCod() && $buyForMe->advance_amount !== null)
                 <div class="d-flex justify-content-between mb-2">
                     <span>Advance ({{ $advancePercent }}%)</span>
                     <span><strong>{{ $peso($buyForMe->advanceCents()) }}</strong> <span class="be-badge {{ $settlement->badgeClass() }} ms-1">{{ $settlement->label() }}</span></span>

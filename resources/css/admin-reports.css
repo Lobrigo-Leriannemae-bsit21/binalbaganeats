@@ -1,0 +1,46 @@
+/* =========================================================
+   Admin reports: horizontal bars, money table, announcements
+   ========================================================= */
+
+/* Many bars (31-day charts): tighter, no numbers above the bars */
+.be-bars.dense { gap: 2px; }
+.be-bars.dense .be-bar-value { display: none; }
+.be-bars.dense .be-bar-label { font-size: 0.62rem; font-weight: 500; }
+
+/* Horizontal bar rows */
+.be-hbar {
+    display: grid;
+    grid-template-columns: minmax(90px, 170px) 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+}
+.be-hbar-label { font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+.be-hbar-value { font-size: 0.86rem; font-weight: 600; white-space: nowrap; text-align: right; }
+
+.be-hbar-track { height: 10px; background: #F3ECE0; border-radius: 999px; overflow: hidden; }
+.be-hbar-fill { height: 100%; background: var(--be-accent); border-radius: 999px; }
+.be-hbar.tone-success .be-hbar-fill { background: var(--be-success); }
+.be-hbar.tone-danger .be-hbar-fill { background: var(--be-danger); }
+
+@media (max-width: 575.98px) {
+    .be-hbar { grid-template-columns: 1fr auto; row-gap: 0.25rem; }
+    .be-hbar-track { grid-column: 1 / -1; order: 3; }
+}
+
+/* "How the money adds up" table */
+.be-money td { padding: 0.75rem 1.5rem; vertical-align: middle; border-color: var(--be-border); }
+.be-money small { color: var(--be-muted); }
+.be-money tr.total td {
+    font-weight: 700;
+    font-size: 1.05rem;
+    border-top: 2px solid var(--be-charcoal);
+    background: #FFF7EC;
+}
+
+@media (max-width: 575.98px) {
+    .be-money td { padding: 0.65rem 1rem; }
+}
+
+/* Announcement icon in notification lists */
+.be-notice-icon.cat-announcement { background: #EFE6FA; color: #5B2A9E; }

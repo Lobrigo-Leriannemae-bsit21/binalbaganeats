@@ -55,7 +55,7 @@ class HelpController extends Controller
         return [
             'Ordering' => [
                 ['q' => 'How do I place an order?', 'a' => 'Open Vendors, choose a store, add dishes to your cart and check out. At checkout you enter your delivery address, choose your barangay and pick a payment method.'],
-                ['q' => 'Can I order from more than one vendor at once?', 'a' => 'Not in a single order. Your cart holds one vendor’s food at a time. If you add food from another vendor, you will be asked whether to start a new cart.'],
+                ['q' => 'Can I order from more than one vendor at once?', 'a' => 'Yes. Your cart can hold items from multiple stores. Check out each store separately; each store has its own delivery fee, payment, and order status.'],
                 ['q' => 'Why can’t I order from some stores?', 'a' => 'A store may be closed or a dish may be unavailable. You can still browse the menu, but ordering is paused until the store reopens.'],
                 ['q' => 'Can I cancel my order?', 'a' => 'Yes, until the vendor accepts it. Open the order from My Orders and choose Cancel order. After that, it can no longer be cancelled in the app.'],
             ],

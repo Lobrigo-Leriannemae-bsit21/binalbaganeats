@@ -19,7 +19,6 @@ class AddToCartRequest extends FormRequest
         return [
             'menu_item_id' => ['required', 'integer', 'exists:menu_items,id'],
             'quantity' => ['required', 'integer', 'min:1', 'max:'.config('binalbagan.max_item_quantity', 20)],
-            'replace' => ['nullable', 'boolean'],
         ];
     }
 

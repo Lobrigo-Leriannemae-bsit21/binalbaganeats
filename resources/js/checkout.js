@@ -66,6 +66,7 @@ if (form) {
         if (!pointsToggle || !pointsInput || !pointsPanel) return;
 
         pointsPanel.classList.toggle('d-none', !pointsToggle.checked);
+        pointsInput.disabled = !pointsToggle.checked;
 
         if (!pointsToggle.checked) {
             pointsInput.value = 0;

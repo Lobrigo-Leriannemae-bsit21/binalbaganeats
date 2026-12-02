@@ -10,14 +10,27 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                 <h1 class="h3 mb-0">Notifications</h1>
 
-                @if ($unreadCount > 0)
-                    <form method="POST" action="{{ route('notifications.read-all') }}">
-                        @csrf
-                        <button type="submit" class="btn btn-outline-primary btn-sm">
-                            <i class="bi bi-check2-all"></i> Mark all as read
-                        </button>
-                    </form>
-                @endif
+                <div class="d-flex flex-wrap gap-2">
+                    @if ($unreadCount > 0)
+                        <form method="POST" action="{{ route('notifications.read-all') }}">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-check2-all"></i> Mark all as read
+                            </button>
+                        </form>
+                    @endif
+
+                    @if ($notificationCount > 0)
+                        <form method="POST" action="{{ route('notifications.destroy-all') }}"
+                              data-confirm="Delete all your notifications? This can’t be undone.">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-trash"></i> Delete all
+                            </button>
+                        </form>
+                    @endif
+                </div>
             </div>
 
             <div class="be-chip-row mb-4">
@@ -45,23 +58,36 @@
                             $isUnread = $notification->read_at === null;
                         @endphp
 
-                        <form method="POST" action="{{ route('notifications.read', $notification->id) }}"
-                              class="{{ $loop->last ? '' : 'border-bottom' }}">
-                            @csrf
-                            <button type="submit" class="be-notice {{ $isUnread ? 'unread' : '' }}">
-                                <span class="be-notice-icon cat-{{ $data['category'] ?? 'order' }}">
-                                    <i class="bi {{ $data['icon'] ?? 'bi-bell' }}"></i>
-                                </span>
-                                <span class="be-notice-body">
-                                    <span class="be-notice-title">{{ $data['title'] ?? 'Notification' }}</span>
-                                    <span class="be-notice-text">{{ $data['message'] ?? '' }}</span>
-                                    <span class="be-notice-time">{{ $notification->created_at->diffForHumans() }}</span>
-                                </span>
-                                @if ($isUnread)
-                                    <span class="be-notice-dot" aria-label="Unread"></span>
-                                @endif
-                            </button>
-                        </form>
+                        <div class="d-flex align-items-stretch {{ $loop->last ? '' : 'border-bottom' }}">
+                            <form method="POST" action="{{ route('notifications.read', $notification->id) }}"
+                                  class="flex-grow-1">
+                                @csrf
+                                <button type="submit" class="be-notice {{ $isUnread ? 'unread' : '' }}">
+                                    <span class="be-notice-icon cat-{{ $data['category'] ?? 'order' }}">
+                                        <i class="bi {{ $data['icon'] ?? 'bi-bell' }}"></i>
+                                    </span>
+                                    <span class="be-notice-body">
+                                        <span class="be-notice-title">{{ $data['title'] ?? 'Notification' }}</span>
+                                        <span class="be-notice-text">{{ $data['message'] ?? '' }}</span>
+                                        <span class="be-notice-time">{{ $notification->created_at->diffForHumans() }}</span>
+                                    </span>
+                                    @if ($isUnread)
+                                        <span class="be-notice-dot" aria-label="Unread"></span>
+                                    @endif
+                                </button>
+                            </form>
+                            <form method="POST"
+                                  action="{{ route('notifications.destroy', ['notification' => $notification->id, 'filter' => $filter]) }}"
+                                  class="d-flex align-items-center px-3">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-outline-danger btn-sm"
+                                        aria-label="Delete notification: {{ $data['title'] ?? 'Notification' }}"
+                                        title="Delete notification">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
                     @endforeach
                 </div>
 

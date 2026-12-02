@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Customer;
 
-use App\Exceptions\CartVendorConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\AddToCartRequest;
 use App\Http\Requests\Customer\UpdateCartRequest;
 use App\Models\MenuItem;
 use App\Services\CartService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
 class CartController extends Controller
@@ -19,19 +19,17 @@ class CartController extends Controller
 
     public function index(): View
     {
-        $lines = $this->cart->lines();
+        $groups = $this->cart->groups();
 
         return view('customer.cart.index', [
-            'lines' => $lines,
-            'vendorProfile' => $this->cart->vendorProfile(),
-            'subtotal' => $this->cart->subtotal($lines),
-            'itemCount' => (int) $lines->where('orderable', true)->sum('quantity'),
-            'hasUnavailable' => $lines->contains(fn (array $line) => ! $line['orderable']),
+            'groups' => $groups,
+            'subtotal' => $groups->sum('subtotal'),
+            'itemCount' => $groups->sum('itemCount'),
             'maxQuantity' => (int) config('binalbagan.max_item_quantity', 20),
         ]);
     }
 
-    public function store(AddToCartRequest $request): RedirectResponse
+    public function store(AddToCartRequest $request): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
 
@@ -41,20 +39,28 @@ class CartController extends Controller
             ->findOrFail($data['menu_item_id']);
 
         if (! $item->isOrderable()) {
-            return back()->with('error', $item->is_available
+            $message = $item->is_available
                 ? 'This store is currently closed.'
-                : 'This item is currently unavailable.');
+                : 'This item is currently unavailable.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 422);
+            }
+
+            return back()->with('error', $message);
         }
 
-        try {
-            $this->cart->add($item, (int) $data['quantity'], $request->boolean('replace'));
-        } catch (CartVendorConflictException) {
-            // Ask the customer to confirm before replacing the existing cart.
-            return redirect()->route('menu.show', $item)
-                ->with('cart_conflict', ['quantity' => (int) $data['quantity']]);
+        $this->cart->add($item, (int) $data['quantity']);
+        $message = $item->item_name.' was added to your cart.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'cartCount' => $this->cart->count(),
+            ]);
         }
 
-        return back()->with('success', $item->item_name.' was added to your cart.');
+        return back()->with('success', $message);
     }
 
     public function update(UpdateCartRequest $request, int $item): RedirectResponse

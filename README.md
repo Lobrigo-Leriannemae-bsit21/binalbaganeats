@@ -7,6 +7,28 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Testing on a phone
+
+Connect the phone and computer to the same Wi-Fi network. Find the computer's
+IPv4 address with `ipconfig`, then start Laravel so it accepts connections from
+the network:
+
+```powershell
+php artisan serve --host=0.0.0.0
+```
+
+In a second PowerShell window, set Vite's mobile-reachable host to that same
+address and start the asset server:
+
+```powershell
+$env:VITE_DEV_SERVER_HOST = "192.168.1.23"
+npm run dev
+```
+
+Replace `192.168.1.23` with the computer's current IPv4 address, then open
+`http://192.168.1.23:8000` on the phone. Keep both terminals running. If
+Windows Firewall prompts, allow access on the private network.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

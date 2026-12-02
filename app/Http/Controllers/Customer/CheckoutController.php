@@ -24,12 +24,12 @@ class CheckoutController extends Controller
     ) {
     }
 
-    public function show(Request $request): View|RedirectResponse
+    public function show(Request $request, int $vendorId): View|RedirectResponse
     {
-        $lines = $this->cart->lines();
+        $lines = $this->cart->lines($vendorId);
 
         if ($lines->isEmpty()) {
-            return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
+            return redirect()->route('cart.index')->with('error', 'There are no items from this store in your cart.');
         }
 
         if ($lines->contains(fn (array $line) => ! $line['orderable'])) {
@@ -37,20 +37,28 @@ class CheckoutController extends Controller
                 ->with('error', 'Some items in your cart can’t be ordered right now. Please remove them to continue.');
         }
 
-        $vendor = $this->cart->vendorProfile();
+        $vendor = $this->cart->vendorProfileFor($vendorId);
+
+        if (! $vendor) {
+            return redirect()->route('cart.index')->with('error', 'This store is no longer available.');
+        }
+
         $user = $request->user();
         $subtotal = $this->cart->subtotal($lines);
         $subtotalCents = (int) round($subtotal * 100);
 
-        // One-time token: a second submission of the same page is rejected.
+        // Keep a separate one-time token per store so parallel checkouts do not invalidate each other.
         $token = (string) Str::uuid();
-        $request->session()->put('checkout_token', $token);
+        $tokens = (array) $request->session()->get('checkout_tokens', []);
+        $tokens[$vendorId] = $token;
+        $request->session()->put('checkout_tokens', $tokens);
 
         $balance = $this->suki->availableBalance($user);
         $rules = $this->suki->rules();
 
         return view('customer.checkout.index', [
             'lines' => $lines,
+            'vendorId' => $vendorId,
             'vendor' => $vendor,
             'subtotal' => $subtotal,
             'zones' => DeliveryZone::query()->active()->orderBy('zone_name')->get(),
@@ -68,11 +76,12 @@ class CheckoutController extends Controller
         ]);
     }
 
-    public function store(PlaceOrderRequest $request): RedirectResponse
+    public function store(PlaceOrderRequest $request, int $vendorId): RedirectResponse
     {
         $user = $request->user();
 
-        $expected = $request->session()->get('checkout_token');
+        $tokens = (array) $request->session()->get('checkout_tokens', []);
+        $expected = $tokens[$vendorId] ?? null;
 
         if (! is_string($expected) || ! hash_equals($expected, (string) $request->input('checkout_token'))) {
             return redirect()->route('orders.index')
@@ -92,16 +101,24 @@ class CheckoutController extends Controller
                 $user,
                 array_merge($request->validated(), ['save_address' => $request->boolean('save_address')]),
                 $request->file('payment_proof'),
+                $vendorId,
             );
 
-            $request->session()->forget('checkout_token');
+            unset($tokens[$vendorId]);
+            $request->session()->put('checkout_tokens', $tokens);
         } catch (OrderException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         } finally {
             $lock->release();
         }
 
+        $message = 'Your order has been placed!';
+
+        if ($this->cart->lines()->isNotEmpty()) {
+            $message .= ' Items from your other stores are still in your cart.';
+        }
+
         return redirect()->route('orders.confirmation', $order)
-            ->with('success', 'Your order has been placed!');
+            ->with('success', $message);
     }
 }

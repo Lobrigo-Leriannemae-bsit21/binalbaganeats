@@ -18,7 +18,8 @@
                    @if ($required) required aria-required="true" @endif
                    {{ $attributes->class(['form-control', 'is-invalid' => $errors->has($name)]) }}>
             <button class="btn btn-outline-secondary" type="button"
-                    data-toggle-password="{{ $name }}" aria-label="Show or hide password">
+                    data-toggle-password="{{ $name }}" aria-label="Show password"
+                    aria-pressed="false">
                 <i class="bi bi-eye"></i>
             </button>
         </div>

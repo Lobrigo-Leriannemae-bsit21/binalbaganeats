@@ -150,6 +150,9 @@
             {{-- Money --}}
             <div class="be-card p-4 mb-4">
                 <h2 class="h6 text-uppercase text-muted mb-3">Cost &amp; payment</h2>
+                <div class="d-flex justify-content-between mb-2">
+                    <span>Payment method</span><strong>{{ $buyForMe->payment_method?->label() ?? 'GCash' }}</strong>
+                </div>
 
                 @if (! $hasEstimate)
                     <div class="d-flex justify-content-between mb-2">
@@ -172,32 +175,46 @@
                         <strong>{{ $hasActual ? 'Final total' : 'Estimated total' }}</strong>
                         <strong class="be-price">{{ $peso($buyForMe->finalTotalCents() ?? $buyForMe->estimatedTotalCents()) }}</strong>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span>Advance ({{ $advancePercent }}%)</span>
-                        <span>
-                            <strong>{{ $peso($advanceCents) }}</strong>
-                            <span class="be-badge {{ $settlement->badgeClass() }} ms-1">{{ $settlement->label() }}</span>
-                        </span>
-                    </div>
-
-                    @if ($advancePaid && $remaining !== null)
-                        <div class="d-flex justify-content-between pt-2 border-top">
-                            @if ($status === \App\Enums\BuyForMeStatus::Delivered)
-                                <strong>Settled</strong><strong class="text-success">Paid in full</strong>
-                            @elseif ($hasActual && $remaining < 0)
-                                <strong>Change to be returned</strong><strong class="text-success">{{ $peso(abs($remaining)) }}</strong>
-                            @elseif ($hasActual && $remaining === 0)
-                                <strong>Remaining balance</strong><strong class="text-success">Nothing more to pay</strong>
-                            @elseif ($hasActual)
-                                <strong>Pay the rider on delivery</strong><strong class="be-price">{{ $peso($remaining) }}</strong>
-                            @else
-                                <strong>Estimated balance at delivery</strong><strong>{{ $peso(max(0, $remaining)) }}</strong>
-                            @endif
+                    @if ($buyForMe->isCod())
+                        <div class="d-flex justify-content-between mb-2">
+                            <strong>{{ $status === \App\Enums\BuyForMeStatus::Delivered ? 'Payment status' : 'Pay on delivery' }}</strong>
+                            <strong class="{{ $status === \App\Enums\BuyForMeStatus::Delivered ? 'text-success' : 'be-price' }}">
+                                {{ $status === \App\Enums\BuyForMeStatus::Delivered ? 'Paid in full' : $peso($buyForMe->finalTotalCents() ?? $buyForMe->estimatedTotalCents()) }}
+                            </strong>
                         </div>
                         @if (! $hasActual)
                             <p class="small text-muted mt-2 mb-0">
-                                The final amount depends on what the rider actually spends, up to {{ $overrunPercent }}% above the estimate.
+                                The final amount depends on what the rider actually spends.
                             </p>
+                        @endif
+                    @else
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Advance ({{ $advancePercent }}%)</span>
+                            <span>
+                                <strong>{{ $peso($advanceCents) }}</strong>
+                                <span class="be-badge {{ $settlement->badgeClass() }} ms-1">{{ $settlement->label() }}</span>
+                            </span>
+                        </div>
+
+                        @if ($advancePaid && $remaining !== null)
+                            <div class="d-flex justify-content-between pt-2 border-top">
+                                @if ($status === \App\Enums\BuyForMeStatus::Delivered)
+                                    <strong>Settled</strong><strong class="text-success">Paid in full</strong>
+                                @elseif ($hasActual && $remaining < 0)
+                                    <strong>Change to be returned</strong><strong class="text-success">{{ $peso(abs($remaining)) }}</strong>
+                                @elseif ($hasActual && $remaining === 0)
+                                    <strong>Remaining balance</strong><strong class="text-success">Nothing more to pay</strong>
+                                @elseif ($hasActual)
+                                    <strong>Pay the rider on delivery</strong><strong class="be-price">{{ $peso($remaining) }}</strong>
+                                @else
+                                    <strong>Estimated balance at delivery</strong><strong>{{ $peso(max(0, $remaining)) }}</strong>
+                                @endif
+                            </div>
+                            @if (! $hasActual)
+                                <p class="small text-muted mt-2 mb-0">
+                                    The final amount depends on what the rider actually spends, up to {{ $overrunPercent }}% above the estimate.
+                                </p>
+                            @endif
                         @endif
                     @endif
                 @endif
@@ -219,10 +236,12 @@
                         <i class="bi bi-x-circle me-1"></i> Cancel request
                     </button>
                 </form>
-                <p class="small text-muted mt-2">You can cancel until you send the advance payment.</p>
+                <p class="small text-muted mt-2">
+                    You can cancel until {{ $buyForMe->isCod() ? 'a rider accepts' : 'you send the advance payment' }}.
+                </p>
             @elseif (! $status->isFinal())
                 <p class="small text-muted">
-                    Because the advance payment was sent, this request can’t be cancelled in the app.
+                    This request can no longer be cancelled in the app.
                     Please contact the BinalbaganEats team if you need help.
                 </p>
             @endcan

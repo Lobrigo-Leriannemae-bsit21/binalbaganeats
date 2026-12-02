@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\SystemSettings;
 use Illuminate\Notifications\Notification;
 
 /** One customer notification, stored in the database. Shown in the bell and on /notifications. */
@@ -20,10 +21,10 @@ class CustomerNotice extends Notification
     ) {
     }
 
-    /** @return array<int, string> */
+    /** When an administrator switches notifications off, no channel is used and nothing is stored. */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return SystemSettings::notificationsEnabled() ? ['database'] : [];
     }
 
     /** @return array<string, string> */

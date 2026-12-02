@@ -42,6 +42,9 @@ class PlaceOrderRequest extends FormRequest
             ],
             'payment_method' => ['required', Rule::enum(PaymentMethod::class)],
 
+            // Suki Points to use on this order. The exact limits are enforced in CheckoutService.
+            'use_points' => ['nullable', 'integer', 'min:0', 'max:100000'],
+
             // GCash-only fields are required for GCash and ignored completely for COD.
             'transaction_reference' => $isGcash
                 ? ['required', 'string', 'regex:/^[A-Z0-9]{8,30}$/', Rule::unique('payments', 'transaction_reference')]
@@ -62,6 +65,8 @@ class PlaceOrderRequest extends FormRequest
             'delivery_zone_id.required' => 'Please choose your delivery zone.',
             'delivery_zone_id.exists' => 'That delivery zone is not available. Please choose another.',
             'payment_method.required' => 'Please choose a payment method.',
+            'use_points.integer' => 'Suki Points must be a whole number.',
+            'use_points.min' => 'Suki Points cannot be negative.',
             'transaction_reference.required' => 'Enter the reference number from your GCash receipt.',
             'transaction_reference.regex' => 'The reference number should be 8 to 30 letters or numbers.',
             'transaction_reference.unique' => 'This reference number has already been used on another order.',

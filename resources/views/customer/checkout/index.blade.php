@@ -18,7 +18,7 @@
         <div class="alert alert-danger" role="alert">Please check the highlighted fields and try again.</div>
     @endif
 
-    <form method="POST" action="{{ route('checkout.store') }}" enctype="multipart/form-data"
+    <form method="POST" action="{{ route('checkout.store', $vendorId) }}" enctype="multipart/form-data"
           data-checkout
           data-subtotal="{{ number_format($subtotal, 2, '.', '') }}"
           data-point-value="{{ $suki['valuePesos'] }}"
@@ -100,7 +100,11 @@
                         (≈ ₱{{ number_format($suki['balance'] * $suki['valuePesos'], 2) }}).
                     </p>
 
-                    @if ($suki['max'] >= $suki['min'])
+                    @if (! $features['suki'])
+                        <p class="text-muted small mb-0">
+                            Suki Points are paused right now. You can’t earn or use points on this order, but your balance is safe.
+                        </p>
+                    @elseif ($suki['max'] >= $suki['min'])
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="use_suki" data-points-toggle
                                    @checked((int) old('use_points') > 0)>
@@ -113,6 +117,7 @@
                                 <input type="number" id="use_points" name="use_points"
                                        value="{{ old('use_points', 0) }}"
                                        min="{{ $suki['min'] }}" max="{{ $suki['max'] }}" step="1" inputmode="numeric"
+                                       @disabled((int) old('use_points', 0) <= 0)
                                        class="form-control @error('use_points') is-invalid @enderror">
                                 <button type="button" class="btn btn-outline-primary" data-points-max>Use max</button>
                             </div>

@@ -8,16 +8,19 @@ use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     protected function prepareForValidation(): void
     {
         if (is_string($this->input('email'))) {
             $this->merge(['email' => Str::lower(trim($this->input('email')))]);
         }
+        if (is_string($this->input('facebook_url'))) {
+            $this->merge(['facebook_url' => trim(preg_replace('/\s+/', ' ', $this->input('facebook_url')))]);
+        }
+    }
+
+    public function authorize(): bool
+    {
+        return true;
     }
 
     /**
@@ -31,6 +34,7 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['required', 'string', 'regex:/^(09|\+639)\d{9}$/'],
             'address' => ['nullable', 'string', 'max:255'],
+            'facebook_url' => ['required', 'string', 'min:2', 'max:255'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
         ];
     }
@@ -39,6 +43,7 @@ class RegisterRequest extends FormRequest
     {
         return [
             'phone.regex' => 'Enter a valid Philippine mobile number, for example 09171234567.',
+            'facebook_url.required' => 'Add your Facebook name. It helps riders and the BinalbaganEats team trust each other.',
         ];
     }
 }

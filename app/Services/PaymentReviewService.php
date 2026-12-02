@@ -10,20 +10,24 @@ use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
-/** A vendor verifies or rejects the GCash payment of one of THEIR orders. */
+/** A vendor verifies or rejects the GCash payment of one of THEIR orders. An administrator may do it for any order. */
 class PaymentReviewService
 {
-    public function __construct(private readonly CustomerNotifier $notifier)
-    {
+    public function __construct(
+        private readonly CustomerNotifier $notifier,
+        private readonly AdminActionNotifier $adminNotifier,
+    ) {
     }
 
     /** @throws OrderException */
-    public function review(Order $order, User $vendor, bool $verified): void
+    public function review(Order $order, User $actor, bool $verified): void
     {
-        DB::transaction(function () use ($order, $vendor, $verified) {
+        DB::transaction(function () use ($order, $actor, $verified) {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if ((int) $locked->vendor_id !== (int) $vendor->id) {
+            $byAdmin = $actor->isAdmin();
+
+            if (! $byAdmin && (int) $locked->vendor_id !== (int) $actor->id) {
                 throw new OrderException('You cannot change this order.');
             }
 
@@ -47,17 +51,25 @@ class PaymentReviewService
 
             $payment->update([
                 'payment_status' => $verified ? PaymentStatus::Verified : PaymentStatus::Rejected,
-                'verified_by' => $verified ? $vendor->id : null,
+                'verified_by' => $verified ? $actor->id : null,
                 'verified_at' => $verified ? now() : null,
             ]);
 
             // An audit trail that the customer also sees on their order page.
+            $label = $verified ? 'Payment verified' : 'Payment rejected';
+
             $locked->statusHistories()->create([
-                'status' => $verified ? 'Payment verified' : 'Payment rejected',
-                'updated_by' => $vendor->id,
+                'status' => $byAdmin ? $label.' by admin' : $label,
+                'updated_by' => $actor->id,
             ]);
 
-            DB::afterCommit(fn () => $this->notifier->paymentReviewed($locked, $verified));
+            DB::afterCommit(function () use ($locked, $verified, $byAdmin) {
+                $this->notifier->paymentReviewed($locked, $verified);
+
+                if ($byAdmin) {
+                    $this->adminNotifier->paymentReviewedForVendor($locked, $verified);
+                }
+            });
         });
     }
 }

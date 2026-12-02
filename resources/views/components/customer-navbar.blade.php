@@ -82,14 +82,13 @@
                         @endif
                     </a>
 
-                    <a href="{{ route('cart.index') }}" class="position-relative text-dark fs-5"
+                    <a href="{{ route('cart.index') }}" class="position-relative text-dark fs-5" data-cart-link
                        aria-label="My cart ({{ $cart->count() }} items)">
                         <i class="bi bi-cart3"></i>
-                        @if ($cart->count() > 0)
-                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill be-cart-badge">
-                                {{ $cart->count() }}
-                            </span>
-                        @endif
+                        <span data-cart-count
+                              class="position-absolute top-0 start-100 translate-middle badge rounded-pill be-cart-badge {{ $cart->count() > 0 ? '' : 'd-none' }}">
+                            {{ $cart->count() }}
+                        </span>
                     </a>
 
                     <div class="dropdown">

@@ -22,7 +22,7 @@
             <span class="be-price">₱{{ number_format($item->price, 2) }}</span>
 
             @if ($orderable)
-                <form method="POST" action="{{ route('cart.store') }}">
+                <form method="POST" action="{{ route('cart.store') }}" class="position-relative" data-cart-add>
                     @csrf
                     <input type="hidden" name="menu_item_id" value="{{ $item->id }}">
                     <input type="hidden" name="quantity" value="1">

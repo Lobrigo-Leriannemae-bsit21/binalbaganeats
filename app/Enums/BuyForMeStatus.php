@@ -16,7 +16,7 @@ enum BuyForMeStatus: string
     public const STAGES = [
         1 => 'Request Submitted',
         2 => 'Rider Accepted',
-        3 => 'Advance Payment',
+        3 => 'Payment',
         4 => 'Buying Your Items',
         5 => 'On the Way',
         6 => 'Delivered',
@@ -56,13 +56,15 @@ enum BuyForMeStatus: string
         };
     }
 
-    public function message(): string
+    public function message(bool $cod = false): string
     {
         return match ($this) {
             self::Open => 'Waiting for a rider in your barangay to accept your request.',
-            self::Accepted => 'A rider accepted your request and will confirm the estimated cost.',
-            self::AwaitingAdvance => 'Please send the advance payment by GCash so the rider can buy your items.',
-            self::Purchasing => 'Your advance was confirmed. The rider is buying your items.',
+            self::Accepted => 'A rider accepted your request.',
+            self::AwaitingAdvance => 'Please send your payment by GCash so the rider can buy your items.',
+            self::Purchasing => $cod
+                ? 'Your rider is buying your items. You will pay when they arrive.'
+                : 'Your payment was confirmed. The rider is buying your items.',
             self::OnTheWay => 'Your items were bought and are on the way!',
             self::Delivered => 'Your items were delivered. Thank you!',
             self::Cancelled => 'This request was cancelled.',
@@ -74,7 +76,8 @@ enum BuyForMeStatus: string
     {
         return match ($this) {
             self::Open => [self::Accepted, self::Cancelled],
-            self::Accepted => [self::AwaitingAdvance, self::Cancelled],
+            // GCash goes on to "Awaiting Advance Payment"; Cash on Delivery goes straight to "Purchasing".
+            self::Accepted => [self::AwaitingAdvance, self::Purchasing, self::Cancelled],
             self::AwaitingAdvance => [self::Purchasing, self::Cancelled],
             self::Purchasing => [self::OnTheWay],
             self::OnTheWay => [self::Delivered],

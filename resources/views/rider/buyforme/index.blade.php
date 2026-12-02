@@ -29,7 +29,7 @@
 
 @unless ($hasGcash)
     <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-phone me-1"></i> Add your GCash number to accept requests. Customers send the advance payment there.</span>
+        <span><i class="bi bi-phone me-1"></i> Add your GCash number to accept GCash requests. Cash on Delivery requests do not need GCash.</span>
         <a href="{{ route('rider.profile') }}#gcash" class="btn btn-sm btn-primary">Add GCash details</a>
     </div>
 @endunless
@@ -60,7 +60,9 @@
                         <div class="fw-bold">{{ $item->establishment_name }}</div>
                         <div class="small text-muted">{{ $item->request_code }} &middot; requested {{ $item->created_at->diffForHumans() }}</div>
                     </div>
-                    <span class="be-badge be-badge-info">{{ $advancePercent }}% advance by GCash</span>
+                    <span class="be-badge be-badge-info">
+                        {{ $item->isCod() ? 'Cash on Delivery' : $advancePercent.'% advance by GCash' }}
+                    </span>
                 </div>
 
                 <dl class="be-job-route mb-3">
@@ -74,7 +76,7 @@
 
                 <form method="POST" action="{{ route('rider.buyforme.act', [$item->id, 'accept']) }}">
                     @csrf
-                    <button type="submit" class="btn btn-primary" @disabled($full || ! $hasGcash)>
+                    <button type="submit" class="btn btn-primary" @disabled($full || (! $hasGcash && ! $item->isCod()))>
                         <i class="bi bi-check-lg me-1"></i> Accept request
                     </button>
                 </form>

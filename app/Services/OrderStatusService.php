@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * The ONE place an order's status changes. It enforces the allowed order of statuses and the
  * GCash rule, writes the status history, hands the order to the riders, finalizes or releases
  * Suki Points, and notifies the people involved.
- * Customers (cancel), vendors and riders all use it.
+ * Customers (cancel), vendors, riders and administrators all use it.
  */
 class OrderStatusService
 {
@@ -32,13 +32,21 @@ class OrderStatusService
     ) {
     }
 
-    /** @throws OrderException */
-    public function transition(Order $order, OrderStatus $next, ?User $actor = null): Order
+    /**
+     * @param  bool  $adminOverride  Only AdminOrderService passes true. It lets an administrator CANCEL an order
+     *                               at any unfinished stage (for example "On the Way"). It never allows any other change.
+     *
+     * @throws OrderException
+     */
+    public function transition(Order $order, OrderStatus $next, ?User $actor = null, bool $adminOverride = false): Order
     {
-        return DB::transaction(function () use ($order, $next, $actor) {
+        return DB::transaction(function () use ($order, $next, $actor, $adminOverride) {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if (! $locked->order_status->canTransitionTo($next)) {
+            $allowed = $locked->order_status->canTransitionTo($next)
+                || ($adminOverride && $next === OrderStatus::Cancelled && ! $locked->order_status->isFinal());
+
+            if (! $allowed) {
                 throw new OrderException(
                     "An order that is {$locked->order_status->label()} cannot change to {$next->label()}."
                 );

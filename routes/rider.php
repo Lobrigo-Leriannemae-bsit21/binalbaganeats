@@ -71,6 +71,9 @@ Route::prefix('rider')->name('rider.')->group(function () use ($documentTypes) {
         Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
         Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])
             ->whereUuid('notification')->name('notifications.read');
+        Route::delete('notifications/{notification}', [NotificationController::class, 'destroy'])
+            ->whereUuid('notification')->name('notifications.destroy');
+        Route::delete('notifications', [NotificationController::class, 'destroyAll'])->name('notifications.destroy-all');
 
         // Verification (details and documents; files are private and only the rider can open their own)
         Route::get('verification', [VerificationController::class, 'show'])->name('verification.show');

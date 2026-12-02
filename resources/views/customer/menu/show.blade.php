@@ -13,25 +13,6 @@
         </ol>
     </nav>
 
-    {{-- Shown when the customer tries to mix vendors in one cart --}}
-    @if (session('cart_conflict'))
-        <div class="alert alert-warning">
-            <p class="mb-2">
-                <strong>Your cart has items from another vendor.</strong>
-                You can order from one vendor at a time. Start a new cart with this item?
-                Your current cart will be emptied.
-            </p>
-            <form method="POST" action="{{ route('cart.store') }}" class="d-flex flex-wrap gap-2">
-                @csrf
-                <input type="hidden" name="menu_item_id" value="{{ $item->id }}">
-                <input type="hidden" name="quantity" value="{{ session('cart_conflict.quantity', 1) }}">
-                <input type="hidden" name="replace" value="1">
-                <button type="submit" class="btn btn-primary btn-sm">Start a new cart</button>
-                <a href="{{ route('cart.index') }}" class="btn btn-outline-secondary btn-sm">Keep my current cart</a>
-            </form>
-        </div>
-    @endif
-
     <div class="row g-4 g-lg-5 mb-5">
         <div class="col-md-6">
             <img src="{{ $item->image_url }}" alt="{{ $item->item_name }}" class="be-detail-img {{ $item->is_available ? '' : 'is-unavailable' }}">
@@ -55,7 +36,8 @@
             </p>
 
             @if ($orderable)
-                <form method="POST" action="{{ route('cart.store') }}" class="d-flex flex-wrap gap-3 align-items-center">
+                <form method="POST" action="{{ route('cart.store') }}" class="d-flex flex-wrap gap-3 align-items-center position-relative"
+                      data-cart-add>
                     @csrf
                     <input type="hidden" name="menu_item_id" value="{{ $item->id }}">
                     <x-quantity-input :max="$maxQuantity" />

@@ -4,6 +4,19 @@
 
 .be-price { color: var(--be-crimson); font-weight: 700; }
 .be-cart-badge { background: var(--be-crimson); font-size: 0.65rem; }
+.be-cart-feedback {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1090;
+    width: max-content;
+    max-width: min(calc(100vw - 2rem), 24rem);
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--be-border);
+    border-radius: var(--be-radius-sm);
+    background: var(--be-white);
+    box-shadow: 0 0.5rem 1rem rgba(26, 26, 26, 0.15);
+}
 
 /* Cards */
 .be-vendor-card,
@@ -90,7 +103,14 @@
 
 /* Quantity stepper */
 .be-qty { width: 132px; flex-wrap: nowrap; }
-.be-qty input { text-align: center; -moz-appearance: textfield; }
+.be-qty input {
+    flex: 0 0 3rem;
+    min-width: 3rem;
+    padding-inline: 0.25rem;
+    color: var(--bs-body-color);
+    text-align: center;
+    -moz-appearance: textfield;
+}
 .be-qty input::-webkit-outer-spin-button,
 .be-qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 

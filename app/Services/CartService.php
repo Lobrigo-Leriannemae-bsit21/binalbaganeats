@@ -2,53 +2,39 @@
 
 namespace App\Services;
 
-use App\Exceptions\CartVendorConflictException;
 use App\Models\MenuItem;
 use App\Models\VendorProfile;
 use Illuminate\Support\Collection;
 
 /**
- * Session-backed cart. The session stores ONLY ids and quantities:
- *   ['vendor_id' => 5, 'items' => [menu_item_id => quantity]]
- * Prices, names and availability are always read fresh from the database.
+ * Session-backed cart. The session stores only vendor, item ids, and quantities.
+ * Prices, names, and availability are always read fresh from the database.
  */
 class CartService
 {
     private const SESSION_KEY = 'cart';
 
-    /** Total number of units in the cart. */
+    /** Total number of units across all stores. */
     public function count(): int
     {
-        return (int) array_sum($this->read()['items']);
+        return (int) collect($this->read()['vendors'])
+            ->sum(fn (array $items) => array_sum($items));
     }
 
     public function isEmpty(): bool
     {
-        return $this->read()['items'] === [];
+        return $this->read()['vendors'] === [];
     }
 
-    public function vendorId(): ?int
-    {
-        return $this->read()['vendor_id'];
-    }
-
-    /**
-     * @throws CartVendorConflictException when the cart holds another vendor's items and $replace is false
-     */
-    public function add(MenuItem $item, int $quantity, bool $replace = false): void
+    public function add(MenuItem $item, int $quantity): void
     {
         $cart = $this->read();
+        $vendorId = (int) $item->vendor_id;
+        $itemId = (int) $item->id;
 
-        if ($cart['items'] !== [] && $cart['vendor_id'] !== null && $cart['vendor_id'] !== (int) $item->vendor_id) {
-            if (! $replace) {
-                throw new CartVendorConflictException();
-            }
-
-            $cart = ['vendor_id' => null, 'items' => []];
-        }
-
-        $cart['vendor_id'] = (int) $item->vendor_id;
-        $cart['items'][$item->id] = $this->clamp(($cart['items'][$item->id] ?? 0) + $quantity);
+        $cart['vendors'][$vendorId][$itemId] = $this->clamp(
+            ($cart['vendors'][$vendorId][$itemId] ?? 0) + $quantity
+        );
 
         $this->write($cart);
     }
@@ -57,19 +43,27 @@ class CartService
     {
         $cart = $this->read();
 
-        if (! isset($cart['items'][$menuItemId])) {
-            return;
+        foreach ($cart['vendors'] as $vendorId => $items) {
+            if (isset($items[$menuItemId])) {
+                $cart['vendors'][$vendorId][$menuItemId] = $this->clamp($quantity);
+                $this->write($cart);
+
+                return;
+            }
         }
-
-        $cart['items'][$menuItemId] = $this->clamp($quantity);
-
-        $this->write($cart);
     }
 
     public function remove(int $menuItemId): void
     {
         $cart = $this->read();
-        unset($cart['items'][$menuItemId]);
+
+        foreach ($cart['vendors'] as $vendorId => $items) {
+            unset($cart['vendors'][$vendorId][$menuItemId]);
+
+            if ($cart['vendors'][$vendorId] === []) {
+                unset($cart['vendors'][$vendorId]);
+            }
+        }
 
         $this->write($cart);
     }
@@ -79,49 +73,100 @@ class CartService
         session()->forget(self::SESSION_KEY);
     }
 
-    /**
-     * @return Collection<int, array{item: MenuItem, quantity: int, orderable: bool, line_total: float}>
-     */
-    public function lines(): Collection
+    public function clearVendor(int $vendorId): void
     {
         $cart = $this->read();
+        unset($cart['vendors'][$vendorId]);
+        $this->write($cart);
+    }
 
-        if ($cart['items'] === []) {
+    /**
+     * @return Collection<int, array{vendor_id: int, item: MenuItem, quantity: int, orderable: bool, line_total: float}>
+     */
+    public function lines(?int $vendorId = null): Collection
+    {
+        $cart = $this->read();
+        $vendors = $vendorId === null
+            ? $cart['vendors']
+            : array_intersect_key($cart['vendors'], [$vendorId => true]);
+
+        $itemIds = collect($vendors)->flatMap(fn (array $items) => array_keys($items))->unique()->values();
+
+        if ($itemIds->isEmpty()) {
             return collect();
         }
 
         $items = MenuItem::query()
             ->with('vendor.vendorProfile')
-            ->whereIn('id', array_keys($cart['items']))
+            ->whereIn('id', $itemIds)
             ->get()
             ->keyBy('id');
 
-        // Forget entries whose menu item has been deleted since it was added.
-        $missing = array_diff(array_keys($cart['items']), $items->keys()->all());
-        if ($missing !== []) {
-            foreach ($missing as $id) {
-                unset($cart['items'][$id]);
-            }
-            $this->write($cart);
-        }
+        $lines = collect();
+        $changed = false;
 
-        return collect($cart['items'])
-            ->map(function (int $quantity, int $id) use ($items) {
-                $item = $items->get($id);
+        foreach ($vendors as $storedVendorId => $quantities) {
+            foreach ($quantities as $itemId => $quantity) {
+                $item = $items->get($itemId);
 
-                if (! $item) {
-                    return null;
+                if (! $item || (int) $item->vendor_id !== (int) $storedVendorId) {
+                    unset($cart['vendors'][$storedVendorId][$itemId]);
+                    $changed = true;
+
+                    continue;
                 }
 
-                return [
+                $lines->push([
+                    'vendor_id' => (int) $storedVendorId,
                     'item' => $item,
                     'quantity' => $quantity,
                     'orderable' => $item->isOrderable(),
                     'line_total' => round((float) $item->price * $quantity, 2),
+                ]);
+            }
+
+            if (isset($cart['vendors'][$storedVendorId]) && $cart['vendors'][$storedVendorId] === []) {
+                unset($cart['vendors'][$storedVendorId]);
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            $this->write($cart);
+        }
+
+        return $lines->values();
+    }
+
+    /**
+     * @return Collection<int, array{
+     *     vendorProfile: ?VendorProfile,
+     *     lines: Collection<int, array{vendor_id: int, item: MenuItem, quantity: int, orderable: bool, line_total: float}>,
+     *     subtotal: float,
+     *     itemCount: int,
+     *     hasUnavailable: bool,
+     *     canCheckout: bool
+     * }>
+     */
+    public function groups(): Collection
+    {
+        return $this->lines()
+            ->groupBy('vendor_id')
+            ->map(function (Collection $lines, int|string $vendorId): array {
+                $vendorProfile = $this->vendorProfileFor((int) $vendorId);
+                $hasUnavailable = $lines->contains(fn (array $line) => ! $line['orderable']);
+                $itemCount = (int) $lines->where('orderable', true)->sum('quantity');
+
+                return [
+                    'vendorProfile' => $vendorProfile,
+                    'lines' => $lines->values(),
+                    'subtotal' => $this->subtotal($lines),
+                    'itemCount' => $itemCount,
+                    'hasUnavailable' => $hasUnavailable,
+                    'canCheckout' => $vendorProfile?->is_available && $itemCount > 0 && ! $hasUnavailable,
                 ];
             })
-            ->filter()
-            ->values();
+            ->sortBy(fn (array $group) => $group['vendorProfile']?->business_name ?? '');
     }
 
     /** Sum of the lines that can currently be ordered. */
@@ -132,39 +177,52 @@ class CartService
         return round((float) $lines->where('orderable', true)->sum('line_total'), 2);
     }
 
-    public function vendorProfile(): ?VendorProfile
+    public function vendorProfileFor(int $vendorId): ?VendorProfile
     {
-        $vendorId = $this->vendorId();
-
-        return $vendorId
-            ? VendorProfile::query()->where('user_id', $vendorId)->first()
-            : null;
+        return VendorProfile::query()->where('user_id', $vendorId)->first();
     }
 
-    /** Reads the session defensively: anything malformed is discarded. */
+    /** Reads both the current multi-store format and the legacy single-store format. */
     private function read(): array
     {
-        $cart = session()->get(self::SESSION_KEY, []);
-        $items = [];
+        $stored = (array) session()->get(self::SESSION_KEY, []);
+        $groups = [];
 
-        foreach ((array) ($cart['items'] ?? []) as $id => $quantity) {
-            $id = (int) $id;
-            $quantity = (int) $quantity;
+        if (isset($stored['vendors']) && is_array($stored['vendors'])) {
+            $source = $stored['vendors'];
+        } elseif (isset($stored['vendor_id'], $stored['items']) && is_array($stored['items'])) {
+            $source = [(int) $stored['vendor_id'] => $stored['items']];
+        } else {
+            $source = [];
+        }
 
-            if ($id > 0 && $quantity > 0) {
-                $items[$id] = $this->clamp($quantity);
+        foreach ($source as $vendorId => $items) {
+            $vendorId = (int) $vendorId;
+
+            if ($vendorId < 1 || ! is_array($items)) {
+                continue;
+            }
+
+            foreach ($items as $itemId => $quantity) {
+                $itemId = (int) $itemId;
+                $quantity = (int) $quantity;
+
+                if ($itemId > 0 && $quantity > 0) {
+                    $groups[$vendorId][$itemId] = $this->clamp($quantity);
+                }
+            }
+
+            if (empty($groups[$vendorId])) {
+                unset($groups[$vendorId]);
             }
         }
 
-        return [
-            'vendor_id' => ($items !== [] && isset($cart['vendor_id'])) ? (int) $cart['vendor_id'] : null,
-            'items' => $items,
-        ];
+        return ['vendors' => $groups];
     }
 
     private function write(array $cart): void
     {
-        if ($cart['items'] === []) {
+        if ($cart['vendors'] === []) {
             session()->forget(self::SESSION_KEY);
 
             return;

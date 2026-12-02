@@ -8,9 +8,10 @@ use App\Exceptions\OrderException;
 use App\Models\Order;
 use App\Models\SukiPointTransaction;
 use App\Models\User;
+use App\Support\SystemSettings;
 
 /**
- * All Suki Points rules live here (numbers come from config/suki.php).
+ * All Suki Points rules live here (numbers come from config/suki.php and the administrator's Rules & limits).
  *
  * Row lifecycle (suki_point_transactions):
  *   earned   pending  -> created at checkout         (not spendable yet)
@@ -20,10 +21,18 @@ use App\Models\User;
  * Cancelled / declined orders: the pending rows are deleted (points returned / never earned).
  *
  * Balance = earned(approved) - redeemed(pending + applied)
+ *
+ * The administrator's global Suki Points switch only stops NEW earning and NEW spending. Balances and history are
+ * never changed, and orders already placed finish normally (finalize / release below ignore the switch).
  */
 class SukiPointService
 {
     // ---- Rules ----
+
+    public function enabled(): bool
+    {
+        return SystemSettings::sukiEnabled();
+    }
 
     public function valueCents(): int
     {
@@ -56,15 +65,23 @@ class SukiPointService
         ];
     }
 
-    /** Points earned for a food subtotal (in centavos). Whole points only. */
+    /** Points earned for a food subtotal (in centavos). Whole points only. None while Suki Points are paused. */
     public function pointsForSubtotalCents(int $subtotalCents): int
     {
+        if (! $this->enabled()) {
+            return 0;
+        }
+
         return intdiv(max(0, $subtotalCents), $this->earnPesosPerPoint() * 100);
     }
 
-    /** The most points usable on an order, given the balance and food subtotal (centavos). */
+    /** The most points usable on an order, given the balance and food subtotal (centavos). None while paused. */
     public function maxRedeemable(int $balance, int $subtotalCents): int
     {
+        if (! $this->enabled()) {
+            return 0;
+        }
+
         $capCents = intdiv(max(0, $subtotalCents) * $this->maxDiscountPercent(), 100);
         $capPoints = intdiv($capCents, $this->valueCents());
 
@@ -114,6 +131,10 @@ class SukiPointService
      */
     public function assertCanRedeem(User $user, int $points, int $subtotalCents): void
     {
+        if (! $this->enabled()) {
+            throw new OrderException('Suki Points are paused right now, so they cannot be used on new orders. Your balance is safe.');
+        }
+
         $balance = $this->availableBalance($user);
         $min = $this->minRedeem();
         $max = $this->maxRedeemable($balance, $subtotalCents);
@@ -167,7 +188,7 @@ class SukiPointService
         return $points;
     }
 
-    // ---- Order lifecycle ----
+    // ---- Order lifecycle (these ignore the global switch on purpose) ----
 
     /** Order delivered: earned points become spendable, held points become used. */
     public function finalizeForOrder(Order $order): void

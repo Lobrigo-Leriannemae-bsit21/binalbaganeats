@@ -10,6 +10,7 @@ use App\Http\Requests\Customer\BuyForMeStoreRequest;
 use App\Models\BuyForMeRequest;
 use App\Models\DeliveryZone;
 use App\Services\BuyForMeService;
+use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BuyForMeController extends Controller
 {
+    private const PAUSED = 'Buy-for-Me is paused right now, so new requests cannot be made. Requests you already made carry on as normal.';
+
+    private const NEEDS_FACEBOOK = 'Add your Facebook name to your account before you make a Buy-for-Me request. It helps riders and the BinalbaganEats team trust each other.';
+
     public function __construct(private readonly BuyForMeService $service)
     {
     }
@@ -38,13 +43,22 @@ class BuyForMeController extends Controller
             'requests' => $user->buyForMeRequests()->with(['rider', 'deliveryZone'])->latest('id')->paginate(8),
             'atLimit' => $openCount >= $limit,
             'limit' => $limit,
-            'advancePercent' => (int) config('buyforme.advance_percent', 50),
+            'advancePercent' => (int) config('buyforme.advance_percent', 100),
         ]);
     }
 
     public function create(Request $request): View|RedirectResponse
     {
+        if (! SystemSettings::buyForMeEnabled()) {
+            return redirect()->route('buyforme.index')->with('error', self::PAUSED);
+        }
+
         $user = $request->user();
+
+        if (blank($user->facebook_url)) {
+            return redirect()->route('account.profile')->with('error', self::NEEDS_FACEBOOK);
+        }
+
         $limit = (int) config('buyforme.max_open_requests', 3);
 
         $openCount = $user->buyForMeRequests()
@@ -64,13 +78,25 @@ class BuyForMeController extends Controller
             'zones' => DeliveryZone::query()->active()->orderBy('zone_name')->get(),
             'user' => $user,
             'token' => $token,
-            'advancePercent' => (int) config('buyforme.advance_percent', 50),
+            'advancePercent' => (int) config('buyforme.advance_percent', 100),
+            'overrunPercent' => (int) config('buyforme.overrun_percent', 10),
+            'minBudget' => (int) config('buyforme.min_budget', 20),
+            'maxBudget' => (int) config('buyforme.max_budget', 5000),
+            'codMax' => (int) config('buyforme.max_cod_budget', 1000),
         ]);
     }
 
     public function store(BuyForMeStoreRequest $request): RedirectResponse
     {
+        if (! SystemSettings::buyForMeEnabled()) {
+            return redirect()->route('buyforme.index')->with('error', self::PAUSED);
+        }
+
         $user = $request->user();
+
+        if (blank($user->facebook_url)) {
+            return redirect()->route('account.profile')->with('error', self::NEEDS_FACEBOOK);
+        }
 
         $expected = $request->session()->get('buyforme_token');
 
@@ -111,7 +137,7 @@ class BuyForMeController extends Controller
 
         return view('customer.buyforme.show', [
             'buyForMe' => $buyForMe,
-            'advancePercent' => (int) config('buyforme.advance_percent', 50),
+            'advancePercent' => (int) config('buyforme.advance_percent', 100),
             'overrunPercent' => (int) config('buyforme.overrun_percent', 10),
         ]);
     }
@@ -143,7 +169,7 @@ class BuyForMeController extends Controller
         }
 
         return redirect()->route('buyforme.show', $buyForMe)
-            ->with('success', 'Advance payment details submitted. Your rider will confirm it shortly.');
+            ->with('success', 'Payment details submitted. Your rider will confirm it shortly.');
     }
 
     /** The customer's GCash screenshot, from private storage, owner only. */

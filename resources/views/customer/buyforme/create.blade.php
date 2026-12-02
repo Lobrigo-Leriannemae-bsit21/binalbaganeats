@@ -42,6 +42,28 @@
                         @enderror
                         <div class="form-text">The rider will confirm the estimated cost before anything is bought.</div>
                     </div>
+
+                    <div class="mt-3">
+                        <label for="maximum_budget" class="form-label fw-semibold">
+                            Budget for items <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text">₱</span>
+                            <input type="number" id="maximum_budget" name="maximum_budget" required
+                                   min="{{ $minBudget }}"
+                                   max="{{ old('payment_method') === 'cod' ? $codMax : $maxBudget }}"
+                                   step="0.01" value="{{ old('maximum_budget') }}"
+                                   class="form-control @error('maximum_budget') is-invalid @enderror">
+                        </div>
+                        @error('maximum_budget')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
+                        <div class="form-text" data-budget-help
+                             data-gcash-max="{{ $maxBudget }}" data-cod-max="{{ $codMax }}">
+                            Enter between ₱{{ number_format($minBudget) }} and ₱{{ number_format($maxBudget) }} for GCash,
+                            or up to ₱{{ number_format($codMax) }} for Cash on Delivery.
+                        </div>
+                    </div>
                 </section>
 
                 <section class="be-card p-4 mb-4">
@@ -79,11 +101,43 @@
                     </div>
                 </section>
 
-                <div class="be-inset p-3 mb-4 small">
-                    <strong>How payment works:</strong> after a rider accepts, they confirm the estimated cost.
-                    You then pay <strong>{{ $advancePercent }}%</strong> of the estimated total (items + delivery fee) in advance by GCash.
-                    The rider buys your items, and you pay the remaining balance when they arrive.
-                    You can cancel any time before you send the advance.
+                <section class="be-card p-4 mb-4">
+                    <h2 class="h5 mb-3"><span class="be-num">3</span> How will you pay?</h2>
+
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <input type="radio" class="btn-check" name="payment_method" id="buyforme-pay-gcash"
+                                   value="gcash" required @checked(old('payment_method') === 'gcash')>
+                            <label class="be-choice" for="buyforme-pay-gcash">
+                                <span class="fw-semibold"><i class="bi bi-phone me-1"></i> GCash</span><br>
+                                <span class="small text-muted">Pay part of the estimated total in advance through GCash.</span>
+                            </label>
+                        </div>
+                        <div class="col-12">
+                            <input type="radio" class="btn-check" name="payment_method" id="buyforme-pay-cod"
+                                   value="cod" required @checked(old('payment_method') === 'cod')>
+                            <label class="be-choice" for="buyforme-pay-cod">
+                                <span class="fw-semibold"><i class="bi bi-cash-coin me-1"></i> Cash on Delivery</span><br>
+                                <span class="small text-muted">Pay the actual item cost and delivery fee in cash when your request arrives.</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    @error('payment_method')
+                        <div class="text-danger small mt-2">{{ $message }}</div>
+                    @enderror
+                </section>
+
+                <div class="be-inset p-3 mb-4 small" data-payment-info="gcash"
+                     @if (old('payment_method') !== 'gcash') hidden @endif>
+                    <strong>GCash:</strong> after a rider accepts, you pay <strong>{{ $advancePercent }}%</strong> of the estimated total
+                    (items + delivery fee) in advance. Pay the remaining balance when your items arrive.
+                    You can cancel before sending the advance.
+                </div>
+                <div class="be-inset p-3 mb-4 small" data-payment-info="cod"
+                     @if (old('payment_method') !== 'cod') hidden @endif>
+                    <strong>Cash on Delivery:</strong> the rider buys your items after accepting. Pay the actual item cost and delivery fee
+                    in cash when your items arrive. You can cancel before a rider accepts.
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-lg w-100" id="buyforme-submit">Submit request</button>
@@ -95,6 +149,26 @@
 
 @push('scripts')
     <script>
+        var paymentOptions = document.querySelectorAll('input[name="payment_method"]');
+        var budget = document.getElementById('maximum_budget');
+        var budgetHelp = document.querySelector('[data-budget-help]');
+        var paymentInfo = document.querySelectorAll('[data-payment-info]');
+
+        function updatePaymentDetails() {
+            var selected = document.querySelector('input[name="payment_method"]:checked');
+            var isCod = selected && selected.value === 'cod';
+
+            budget.max = isCod ? budgetHelp.dataset.codMax : budgetHelp.dataset.gcashMax;
+            paymentInfo.forEach(function (panel) {
+                panel.hidden = panel.dataset.paymentInfo !== (selected ? selected.value : '');
+            });
+        }
+
+        paymentOptions.forEach(function (option) {
+            option.addEventListener('change', updatePaymentDetails);
+        });
+        updatePaymentDetails();
+
         // Prevent accidental double submission.
         document.getElementById('buyforme-form').addEventListener('submit', function () {
             var button = document.getElementById('buyforme-submit');

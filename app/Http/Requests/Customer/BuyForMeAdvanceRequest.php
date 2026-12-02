@@ -33,7 +33,6 @@ class BuyForMeAdvanceRequest extends FormRequest
                 'required',
                 'string',
                 'regex:/^[A-Z0-9]{8,30}$/',
-                // A reference may be used only once, across food orders AND Buy-for-Me.
                 Rule::unique('buy_for_me_requests', 'gcash_reference_number'),
                 Rule::unique('payments', 'transaction_reference'),
             ],
